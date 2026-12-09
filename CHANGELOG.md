@@ -4,6 +4,23 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.6.2] - 2026-12-09
+
+### Added
+- `LegLocomotion` ô `Ground Model` (mặc định bật): mũi chân trong bind pose cao hơn mặt đất dưới gốc thì
+  hạ thân xuống cho chân chạm đất. Trước đây thân chỉ được hạ bù một phần, nên chân duỗi gần hết ngay
+  cả khi đứng yên và không còn chỗ để bước.
+- Mỗi chân giữ khoảng cách trước sau tối thiểu (0.2 tầm với) với chân kề cùng bên khi chọn chỗ đặt.
+
+### Changed
+- `StanceLength` giữ nguyên độ dang ngang của chân, chỉ dãn ít hơn khi quá tầm với. Trước đây nó thu chân
+  sau vào sát bụng.
+- Khi bay, chân giữ dáng đứng (nâng 0.15 tầm với), không co chụm dưới bụng.
+
+### Fixed
+- Chân bám lên tường hoặc khối cao (đang bật leo tường) làm độ cao lúc đứng bị học sai, sau đó player
+  bị coi là đang bay dù đứng trên đất.
+
 ## [0.6.1] - 2026-12-09
 
 ### Fixed
