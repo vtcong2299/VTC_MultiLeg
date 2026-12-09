@@ -167,6 +167,8 @@ Các thông số trong `LocomotionProfile` quyết định độ thưa của bư
 | `MaxLead` | 0.45 | Giới hạn đoạn đón trước (tính theo tầm với). |
 | `MaxFootSlope` | 60 | Khi không leo, bỏ chỗ đặt chân dốc hơn góc này (mặt tường đứng). |
 | `EdgeDrop` | 0.35 | Đích rơi thấp hơn thân quá mức này (gần mép bậc) thì kéo chân vào phía trong mép. |
+| `IdleSettleDelay` | 0.08 | Dừng bao lâu (giây) thì bắt đầu xếp chân về tư thế đứng. |
+| `IdleSettleSpeed` | 1.6 | Bước nhanh gấp mấy lần khi xếp chân lúc dừng. |
 
 - Khi xoay tại chỗ, đích bước được xoay trước quanh tâm thân nên chân giữ dang rộng, không gập vào bụng.
 - Đích bước chỉ được nhận khi từ háng nhìn thẳng tới chân không vướng gì, nên chân không xuyên qua tường

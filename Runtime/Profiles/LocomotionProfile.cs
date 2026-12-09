@@ -25,8 +25,11 @@ namespace Vtcong.MultiLeg
         [field: SerializeField, Range(0f, 0.8f), Tooltip("Đặt chân đón trước tối đa (theo tầm với)")]
         public float MaxLead { get; private set; } = 0.45f;
         [field: SerializeField, Range(0.1f, 1f)] public float MaxSteppingRatio { get; private set; } = 0.5f;
-        [field: SerializeField, Range(0f, 2f)] public float IdleSettleDelay { get; private set; } = 0.25f;
+        [field: SerializeField, Range(0f, 2f), Tooltip("Dừng bao lâu (giây) thì bắt đầu xếp chân về tư thế đứng")]
+        public float IdleSettleDelay { get; private set; } = 0.08f;
         [field: SerializeField, Range(0f, 0.3f)] public float IdleSettleThreshold { get; private set; } = 0.04f;
+        [field: SerializeField, Range(1f, 3f), Tooltip("Bước nhanh gấp mấy lần khi xếp chân lúc dừng")]
+        public float IdleSettleSpeed { get; private set; } = 1.6f;
 
         [field: Header("Body")]
         [field: SerializeField] public bool AdaptBody { get; private set; } = true;

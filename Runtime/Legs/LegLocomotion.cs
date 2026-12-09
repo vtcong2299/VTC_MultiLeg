@@ -293,7 +293,7 @@ namespace Vtcong.MultiLeg
                 leg.lastRest = rest;
                 var velocity = delta.sqrMagnitude > leg.Reach * leg.Reach * 4f ? Vector3.zero : delta / dt;
                 leg.restVelocity = Vector3.Lerp(leg.restVelocity, velocity, k);
-                if (leg.restVelocity.sqrMagnitude > leg.Reach * leg.Reach * 0.0025f) moving = true;
+                if (velocity.sqrMagnitude > leg.Reach * leg.Reach * 0.0025f) moving = true;
                 var shift = frameVelocity * leadTime;
                 var maxLead = leg.Reach * p.MaxLead;
                 if (shift.sqrMagnitude > maxLead * maxLead) shift = shift.normalized * maxLead;
@@ -327,7 +327,8 @@ namespace Vtcong.MultiLeg
             var delta = Vector3.ProjectOnPlane(pos - lastFramePos, up);
             var angle = Vector3.SignedAngle(lastFrameForward, forward, up);
             var jump = delta.sqrMagnitude > meanReach * meanReach * 4f || Mathf.Abs(angle) > 90f;
-            frameVelocity = Vector3.Lerp(frameVelocity, jump ? Vector3.zero : delta / dt, k);
+            var stopped = delta.sqrMagnitude < meanReach * meanReach * 1e-6f;
+            frameVelocity = Vector3.Lerp(frameVelocity, jump ? Vector3.zero : delta / dt, stopped ? 1f - Mathf.Exp(-30f * dt) : k);
             yawRate = Mathf.Lerp(yawRate, jump ? 0f : angle / dt, k);
             lastFramePos = pos;
             lastFrameForward = forward;
@@ -481,7 +482,6 @@ namespace Vtcong.MultiLeg
                     continue;
                 }
                 if (NeighborStepping(leg) && !critical) continue;
-                if (settle && stepping > 0) break;
                 if (!leg.hasGround)
                 {
                     leg.State = LegState.Airborne;
@@ -535,6 +535,7 @@ namespace Vtcong.MultiLeg
                 if (leg == null || !leg.IsInitialized || leg.State != LegState.Stepping) continue;
                 var speed = leg.restVelocity.magnitude / Mathf.Max(0.01f, leg.Reach);
                 var rate = Mathf.Max((1f + speed * 0.25f) / p.StepDuration, speed / Mathf.Max(0.05f, p.StepThreshold * Cadence));
+                if (idleTime >= p.IdleSettleDelay) rate *= p.IdleSettleSpeed;
                 leg.stepT = Mathf.Min(1f, leg.stepT + dt * rate);
                 var t = leg.stepT;
                 var s = t * t * (3f - 2f * t);

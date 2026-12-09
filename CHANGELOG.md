@@ -4,6 +4,18 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.6.3] - 2026-12-09
+
+### Added
+- `LocomotionProfile.IdleSettleSpeed` (mặc định 1.6): bước nhanh gấp bấy nhiêu lần khi xếp chân lúc dừng.
+
+### Changed
+- Dừng di chuyển thì chân xếp lại khoảng 0.3 đến 0.4 giây, trước đây khoảng 1.6 giây:
+  - Mặc định `IdleSettleDelay` 0.25 -> 0.08 giây.
+  - Nhận biết dừng theo vận tốc thật của từng frame, không chờ vận tốc làm mượt giảm dần.
+  - Phần đặt chân đón trước tắt nhanh khi thân đứng yên.
+  - Khi xếp chân, nhiều chân không kề nhau được bước cùng lúc, trước đây chỉ một chân mỗi lượt.
+
 ## [0.6.2] - 2026-12-09
 
 ### Added
