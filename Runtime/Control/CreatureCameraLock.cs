@@ -12,7 +12,7 @@ namespace Vtcong.MultiLeg
 
     public class CreatureCameraLock : CustomBehaviour, IUpdateBehaviour
     {
-        [SerializeField] CameraLockMode mode = CameraLockMode.HeadLook;
+        [SerializeField] CameraLockMode mode = CameraLockMode.BodyFollow;
         [SerializeField] Camera view;
         [SerializeField] BodySegments body;
         [SerializeField] SurfaceMotor motor;

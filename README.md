@@ -41,6 +41,16 @@ Hoặc trong project đã có VTC Orther: **VTC ▸ Add Package ▸ Multi-Leg Lo
 Cả hai trường hợp: đầu model nằm phía -Z của gốc thì tự xoay phần model chứa đầu 180°, các object khác
 của gốc giữ nguyên. Animator có controller thì tư thế gốc của chân lấy từ Animator.
 
+Giá trị mặc định khi setup (cũng là mặc định khi tự thêm component):
+
+| Component | Mặc định |
+|---|---|
+| `LegLocomotion` | `Stance Width` 1.4, `Stance Length` 1.5, `Ground Model` bật, `Climb Walls` bật, `IK Weight` 1, tư thế gốc theo Animator nếu có |
+| `BodySegments` | đầu: `Max Look Yaw` 55, `Max Look Up` 35, `Max Look Down` 30, `Look Speed` 360; đuôi: `Tail Stiffness` 10, `Max Tail Bend` 35; nghiêng: `Lean Per Acceleration` 25, `Spin Lean` 5, `Max Bank` 20, `Lean Smoothing` 6 |
+| `CreatureCameraLock` | `BodyFollow` |
+
+Ô *Stance Length* của tool để 0 thì tự tính theo khoảng cách giữa các chân cùng bên.
+
 Chạy lại Setup trên object đã setup không ghi đè chỉnh tay (danh sách chân, chỉnh riêng từng chân,
 `StanceWidth`, `moveSpeed`, profile, chuỗi đầu đuôi); bật *Ghi đè cấu hình có sẵn* để dò lại từ đầu.
 

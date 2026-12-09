@@ -49,13 +49,13 @@ namespace Vtcong.MultiLeg.Editor
         [SerializeField] bool createRoot = true;
         [SerializeField] bool fixFacing = true;
         [SerializeField] bool overwrite;
-        [SerializeField, Range(0.5f, 2f)] float stanceWidth = 1f;
-        [SerializeField, Range(0f, 2f)] float stanceLength;
-        [SerializeField] bool climbWalls;
+        [SerializeField, Range(0.5f, 2f)] float stanceWidth = 1.4f;
+        [SerializeField, Range(0f, 2f)] float stanceLength = 1.5f;
+        [SerializeField] bool climbWalls = true;
         [SerializeField] bool addBody = true;
         [SerializeField] bool addKeyboard = true;
         [SerializeField] bool addCameraLock = true;
-        [SerializeField] CameraLockMode lockMode = CameraLockMode.HeadLook;
+        [SerializeField] CameraLockMode lockMode = CameraLockMode.BodyFollow;
         [SerializeField] LocomotionProfile profile;
 
         readonly List<LegChain> legs = new List<LegChain>();

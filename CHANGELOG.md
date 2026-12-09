@@ -4,6 +4,16 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.7.0] - 2026-12-09
+
+### Changed
+- Giá trị mặc định mới cho Creature Setup và khi tự thêm component, lấy theo player đã chỉnh tay:
+  - `LegLocomotion`: `StanceWidth` 1 -> 1.4, `StanceLength` 1 -> 1.5, `ClimbWalls` tắt -> bật.
+  - `BodySegments`: `maxLookYaw` 70 -> 55, `leanPerAcceleration` 18 -> 25, `spinLean` 4 -> 5, `maxBank` 16 -> 20.
+  - `CreatureCameraLock`: `HeadLook` -> `BodyFollow`.
+  - Creature Setup: Stance Length 1.5 (trước là tự tính), Leo tường bật, khoá camera `BodyFollow`.
+- Component đã có trong scene và prefab giữ nguyên giá trị đang lưu.
+
 ## [0.6.3] - 2026-12-09
 
 ### Added

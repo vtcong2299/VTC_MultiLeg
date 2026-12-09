@@ -9,7 +9,7 @@ namespace Vtcong.MultiLeg
     {
         [Header("Head")]
         [SerializeField] Transform[] headChain = Array.Empty<Transform>();
-        [SerializeField, Range(0f, 180f)] float maxLookYaw = 70f;
+        [SerializeField, Range(0f, 180f)] float maxLookYaw = 55f;
         [SerializeField, Range(0f, 89f)] float maxLookUp = 35f;
         [SerializeField, Range(0f, 89f)] float maxLookDown = 30f;
         [SerializeField] float lookSpeed = 360f;
@@ -21,9 +21,9 @@ namespace Vtcong.MultiLeg
 
         [Header("Lean")]
         [SerializeField] LegLocomotion locomotion;
-        [SerializeField, Range(0f, 60f)] float leanPerAcceleration = 18f;
-        [SerializeField, Range(0f, 15f)] float spinLean = 4f;
-        [SerializeField, Range(0f, 45f)] float maxBank = 16f;
+        [SerializeField, Range(0f, 60f)] float leanPerAcceleration = 25f;
+        [SerializeField, Range(0f, 15f)] float spinLean = 5f;
+        [SerializeField, Range(0f, 45f)] float maxBank = 20f;
         [SerializeField] float leanSmoothing = 6f;
 
         Quaternion[] headBind = Array.Empty<Quaternion>();

@@ -15,12 +15,12 @@ namespace Vtcong.MultiLeg
         [SerializeField] bool procedural = true;
         [SerializeField, Range(0f, 1f)] float ikWeight = 1f;
         [SerializeField] LegGizmos gizmos = LegGizmos.All;
-        [SerializeField, Range(0.5f, 2f), Tooltip("Dãn chân sang hai bên so với bind pose, áp dụng khi Initialize")] float stanceWidth = 1f;
+        [SerializeField, Range(0.5f, 2f), Tooltip("Dãn chân sang hai bên so với bind pose, áp dụng khi Initialize")] float stanceWidth = 1.4f;
         [SerializeField, Range(0.5f, 2f), Tooltip("Dãn chân theo chiều trước sau quanh giữa thân, > 1 khi các chân cùng bên đứng sát nhau; áp dụng khi Initialize")]
-        float stanceLength = 1f;
+        float stanceLength = 1.5f;
         [SerializeField, Tooltip("Mũi chân trong bind pose cao hơn mặt đất dưới gốc thì hạ thân xuống cho chân chạm đất, áp dụng khi Initialize")]
         bool groundModel = true;
-        [SerializeField, Tooltip("Cho chân bám tường đứng và mép lồi. Có SurfaceMotor thì theo SurfaceMotor.ClimbWalls")] bool climbWalls;
+        [SerializeField, Tooltip("Cho chân bám tường đứng và mép lồi. Có SurfaceMotor thì theo SurfaceMotor.ClimbWalls")] bool climbWalls = true;
 
         Vector3 bodyBindPos;
         Transform capturedBody;
