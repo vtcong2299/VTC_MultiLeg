@@ -375,6 +375,7 @@ namespace Vtcong.MultiLeg.Editor
             Record(motor, "Setup motor");
             motor.ClimbWalls = climbWalls;
             motor.MoveSpeed = AverageReach() * 1.2f;
+            motor.WallProbeDistance = BodyHalfLength(root) + 0.05f;
             PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
         }
 
@@ -481,6 +482,22 @@ namespace Vtcong.MultiLeg.Editor
             if (FindObjectOfType<BehaviourManager>()) return;
 #endif
             Created(new GameObject("BehaviourManager", typeof(BehaviourManager)), "Create BehaviourManager");
+        }
+
+        // nửa chiều dài thân theo trục Z của gốc, đo từ mesh, để motor dừng trước khi đầu hoặc bụng chạm tường
+        static float BodyHalfLength(Transform root)
+        {
+            var half = 0.35f;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var b = r.bounds;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                    half = Mathf.Max(half, Mathf.Abs(root.InverseTransformPoint(corner).z));
+                }
+            }
+            return half;
         }
 
         // tầm với trung bình của các chân vừa dò

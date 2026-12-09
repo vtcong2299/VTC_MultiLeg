@@ -11,12 +11,19 @@ namespace Vtcong.MultiLeg
         [field: SerializeField] public LayerMask GroundMask { get; private set; } = ~(1 << 2);
         [field: SerializeField, Range(0.1f, 2f)] public float RayAbove { get; private set; } = 0.6f;
         [field: SerializeField, Range(0.1f, 2f)] public float RayBelow { get; private set; } = 0.9f;
+        [field: SerializeField, Range(0f, 90f), Tooltip("Mặt dốc hơn góc này (so với thân) không đặt chân, trừ khi đang leo")]
+        public float MaxFootSlope { get; private set; } = 60f;
+        [field: SerializeField, Range(0.05f, 1f), Tooltip("Mặt thấp hơn mặt đang đứng quá mức này (theo tầm với) thì giữ chân lại trên mép")]
+        public float EdgeDrop { get; private set; } = 0.35f;
 
         [field: Header("Step")]
-        [field: SerializeField, Range(0.05f, 1f)] public float StepThreshold { get; private set; } = 0.3f;
+        [field: SerializeField, Range(0.05f, 1f), Tooltip("Bàn chân lệch bao xa (theo tầm với) thì bước; lớn thì bước dài và thưa")]
+        public float StepThreshold { get; private set; } = 0.4f;
         [field: SerializeField, Range(0.03f, 1f)] public float StepDuration { get; private set; } = 0.16f;
         [field: SerializeField, Range(0f, 1f)] public float StepHeight { get; private set; } = 0.22f;
-        [field: SerializeField, Range(0f, 2f)] public float StepLead { get; private set; } = 0.8f;
+        [field: SerializeField, Range(0f, 2f)] public float StepLead { get; private set; } = 1f;
+        [field: SerializeField, Range(0f, 0.8f), Tooltip("Đặt chân đón trước tối đa (theo tầm với)")]
+        public float MaxLead { get; private set; } = 0.45f;
         [field: SerializeField, Range(0.1f, 1f)] public float MaxSteppingRatio { get; private set; } = 0.5f;
         [field: SerializeField, Range(0f, 2f)] public float IdleSettleDelay { get; private set; } = 0.25f;
         [field: SerializeField, Range(0f, 0.3f)] public float IdleSettleThreshold { get; private set; } = 0.04f;

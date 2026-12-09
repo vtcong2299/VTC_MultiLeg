@@ -30,6 +30,7 @@ namespace Vtcong.MultiLeg
 
         public bool ClimbWalls { get => climbWalls; set => climbWalls = value; }
         public float MoveSpeed { get => moveSpeed; set => moveSpeed = Mathf.Max(0f, value); }
+        public float WallProbeDistance { get => wallProbeDistance; set => wallProbeDistance = Mathf.Max(0.05f, value); }
         public bool IsGrounded { get; private set; }
         public Vector3 Velocity => velocity;
         public Vector3 SurfaceNormal => surfaceNormal;
@@ -102,8 +103,8 @@ namespace Vtcong.MultiLeg
                 rot = Quaternion.RotateTowards(look, Quaternion.LookRotation(heading, up), turnSpeed * dt);
             }
 
-            var speed = velocity.magnitude;
-            if (speed > 1e-4f) BlockWall(pos, up, ref velocity);
+            for (var i = 0; i < 2 && velocity.sqrMagnitude > 1e-8f; i++)
+                if (!BlockWall(pos, up, ref velocity)) break;
             pos += velocity * dt;
 
             if (ProbeSurface(pos, rot, out var point, out var normal))
@@ -129,13 +130,15 @@ namespace Vtcong.MultiLeg
             t.SetPositionAndRotation(pos, rot);
         }
 
-        // khi không leo, tường dốc phía trước chặn vận tốc
-        void BlockWall(Vector3 pos, Vector3 up, ref Vector3 vel)
+        // khi không leo, tường dốc phía trước chặn vận tốc, chỉ giữ phần trượt dọc tường; trả về true khi bị chặn
+        bool BlockWall(Vector3 pos, Vector3 up, ref Vector3 vel)
         {
             var dir = vel.normalized;
-            if (!SurfaceProbe.Cast(pos + up * (probeHeight * 0.5f), dir, wallProbeDistance, surfaceMask, transform, out var hit)) return;
-            if (climbWalls || Vector3.Angle(hit.normal, up) < 30f || Walkable(hit.normal)) return;
-            vel = Vector3.ProjectOnPlane(vel, hit.normal);
+            if (!SurfaceProbe.Cast(pos + up * (probeHeight * 0.5f), dir, wallProbeDistance, surfaceMask, transform, out var hit)) return false;
+            if (climbWalls || Vector3.Angle(hit.normal, up) < 30f || Walkable(hit.normal)) return false;
+            var slide = Vector3.ProjectOnPlane(vel, hit.normal);
+            vel = slide - up * Vector3.Dot(slide, up);
+            return true;
         }
 
         // gom pháp tuyến từ nhiều tia: dưới thân, phía trước, tường trước mặt, mép lồi

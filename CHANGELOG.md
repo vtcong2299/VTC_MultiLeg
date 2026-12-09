@@ -4,6 +4,24 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.5.0] - 2026-12-09
+
+### Added
+- `LocomotionProfile`: `MaxLead` (giới hạn đặt chân đón trước), `MaxFootSlope` (bỏ chỗ đặt chân quá
+  dốc khi không leo), `EdgeDrop` (kéo chân vào trong khi đích rơi xuống dưới mép).
+- `SurfaceMotor.WallProbeDistance` có thể đặt bằng code; Creature Setup đặt theo nửa chiều dài thân.
+
+### Changed
+- Mặc định `StepThreshold` 0.3 -> 0.4 và `StepLead` 0.8 -> 1: bước khi đi thẳng dài hơn khoảng 16%.
+- Đích bước đón trước theo cả tốc độ xoay: xoay tại chỗ chân giữ dang rộng, không gập vào bụng.
+- Chân lệch đích quá xa hoặc bị gập thì được ưu tiên bước, bỏ qua giới hạn số chân bước cùng lúc.
+
+### Fixed
+- Chân xuyên qua tường ở hành lang hẹp và góc phòng: đích bước bị bỏ nếu đường từ háng tới chân bị chắn.
+- Chân đặt lên mặt bên của bậc hoặc xuống dưới mép: khi không leo, chỉ nhận mặt đủ phẳng và kéo chân
+  vào phía trong mép.
+- Thân trượt vào bức tường thứ hai ở góc phòng: chặn tường hai lượt.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

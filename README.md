@@ -156,6 +156,23 @@ segments.SetLookDirection(camera.transform.forward);
 - Chân phải gắn vào khúc thân chính (khúc `LegLocomotion` điều khiển). Chân gắn trên đốt đuôi
   chưa được hỗ trợ.
 
+## Đặt chân
+
+Các thông số trong `LocomotionProfile` quyết định độ thưa của bước và chỗ chân được đặt:
+
+| Thông số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `StepThreshold` | 0.4 | Chân lệch khỏi đích bao nhiêu (tính theo tầm với) thì bước. Tăng lên để bước thưa, dài hơn. |
+| `StepLead` | 1 | Đặt chân đón trước theo vận tốc và tốc độ xoay, tính bằng số lần thời gian một bước. |
+| `MaxLead` | 0.45 | Giới hạn đoạn đón trước (tính theo tầm với). |
+| `MaxFootSlope` | 60 | Khi không leo, bỏ chỗ đặt chân dốc hơn góc này (mặt tường đứng). |
+| `EdgeDrop` | 0.35 | Đích rơi thấp hơn thân quá mức này (gần mép bậc) thì kéo chân vào phía trong mép. |
+
+- Khi xoay tại chỗ, đích bước được xoay trước quanh tâm thân nên chân giữ dang rộng, không gập vào bụng.
+- Đích bước chỉ được nhận khi từ háng nhìn thẳng tới chân không vướng gì, nên chân không xuyên qua tường
+  ở hành lang hẹp hoặc góc phòng.
+- Chân bị kéo căng hoặc lệch đích quá xa thì bước ngay, bỏ qua giới hạn số chân bước cùng lúc.
+
 ## Leo tường
 
 Bật `SurfaceMotor.ClimbWalls`. Motor dò 5 tia dưới thân, 1 tia phía trước để bắt tường (góc lõm) và

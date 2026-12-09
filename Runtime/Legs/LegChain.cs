@@ -31,7 +31,7 @@ namespace Vtcong.MultiLeg
         float bindSpan, bindAnkleSpan, ankleSign;
         Quaternion[] blendCache;
         internal Vector3 lastRest, restVelocity, desired, desiredNormal, stepFrom;
-        internal float stepT;
+        internal float stepT, restSpan = 0.7f;
         internal bool hasGround;
 
         public LegState State { get; internal set; }

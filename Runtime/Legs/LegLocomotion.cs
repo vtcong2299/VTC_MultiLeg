@@ -24,6 +24,13 @@ namespace Vtcong.MultiLeg
         float bodyHeight, idleTime;
         Vector3 bodyUpLocal = Vector3.up;
         int[] order = Array.Empty<int>();
+        SurfaceMotor motor;
+        Vector3 lastFramePos, lastFrameForward, frameVelocity;
+        float yawRate;
+
+        const float MaxTurnLead = 40f;
+        const float FoldRatio = 0.65f;
+        const float UrgentError = 0.6f;
 
         public LegChain[] Legs => legs;
         public Transform Frame => frame ? frame : transform;
@@ -40,6 +47,7 @@ namespace Vtcong.MultiLeg
         public int SteppingCount { get; private set; }
         public float BodyHeightOffset => bodyHeight;
         public Vector2 BodyLean { get; set; }
+        bool Climbing => motor && motor.ClimbWalls;
 
         #region Lifecycle
 
@@ -95,13 +103,31 @@ namespace Vtcong.MultiLeg
                 bodyBindRot = body.localRotation;
             }
             meanReach = 0f;
-            for (var i = 0; i < legs.Length; i++) if (legs[i] != null && legs[i].IsInitialized) meanReach += legs[i].Reach / valid;
+            for (var i = 0; i < legs.Length; i++)
+            {
+                var leg = legs[i];
+                if (leg == null || !leg.IsInitialized) continue;
+                meanReach += leg.Reach / valid;
+                leg.restSpan = Vector3.Distance(f.TransformPoint(leg.restLocal), leg.upper.position) / leg.Reach;
+            }
+            f.TryGetComponent(out motor);
             bodyHeight = 0f;
             bodyUpLocal = Vector3.up;
             idleTime = 0f;
             order = new int[legs.Length];
             BuildNeighbors();
+            ResetFrameMotion();
             IsInitialized = true;
+        }
+
+        // xoá vận tốc và tốc độ quay đã đo của khung, dùng khi khởi tạo hoặc dịch chuyển tức thời
+        void ResetFrameMotion()
+        {
+            var f = Frame;
+            lastFramePos = f.position;
+            lastFrameForward = f.forward;
+            frameVelocity = Vector3.zero;
+            yawRate = 0f;
         }
 
         // đổi trọng số IK chung
@@ -112,6 +138,7 @@ namespace Vtcong.MultiLeg
         {
             if (!IsInitialized) return;
             var f = Frame;
+            ResetFrameMotion();
             for (var i = 0; i < legs.Length; i++)
             {
                 var leg = legs[i];
@@ -150,7 +177,7 @@ namespace Vtcong.MultiLeg
 
         #region Stepping
 
-        // tính điểm đặt chân mong muốn theo vận tốc và mặt đất
+        // tính điểm đặt chân mong muốn: điểm nghỉ đón trước theo vận tốc và góc quay của khung, rồi dò mặt đất
         void UpdateDesired(float dt)
         {
             var f = Frame;
@@ -158,6 +185,10 @@ namespace Vtcong.MultiLeg
             var p = Profile;
             var moving = false;
             var k = 1f - Mathf.Exp(-12f * dt);
+            TrackFrame(f, up, dt, k);
+            var leadTime = p.StepDuration * p.StepLead;
+            var turn = Quaternion.AngleAxis(Mathf.Clamp(yawRate * leadTime, -MaxTurnLead, MaxTurnLead), up);
+            var center = f.position;
             for (var i = 0; i < legs.Length; i++)
             {
                 var leg = legs[i];
@@ -168,13 +199,26 @@ namespace Vtcong.MultiLeg
                 if (velocity.sqrMagnitude > leg.Reach * leg.Reach * 400f) velocity = Vector3.zero;
                 leg.restVelocity = Vector3.Lerp(leg.restVelocity, velocity, k);
                 if (leg.restVelocity.sqrMagnitude > leg.Reach * leg.Reach * 0.0025f) moving = true;
-                var lead = leg.restVelocity * (p.StepDuration * p.StepLead);
-                var maxLead = leg.Reach * 0.35f;
-                if (lead.sqrMagnitude > maxLead * maxLead) lead = lead.normalized * maxLead;
-                Probe(leg, KeepInReach(leg, rest + lead, up), up);
+                var shift = frameVelocity * leadTime;
+                var maxLead = leg.Reach * p.MaxLead;
+                if (shift.sqrMagnitude > maxLead * maxLead) shift = shift.normalized * maxLead;
+                Probe(leg, KeepInReach(leg, center + turn * (rest - center) + shift, up), up);
             }
             IsMoving = moving;
             idleTime = moving ? 0f : idleTime + dt;
+        }
+
+        // đo vận tốc ngang và tốc độ quay quanh trục lên của khung, bỏ qua bước nhảy do dịch chuyển tức thời
+        void TrackFrame(Transform f, Vector3 up, float dt, float k)
+        {
+            var pos = f.position;
+            var forward = f.forward;
+            var velocity = Vector3.ProjectOnPlane((pos - lastFramePos) / dt, up);
+            if (velocity.sqrMagnitude > meanReach * meanReach * 400f) velocity = Vector3.zero;
+            frameVelocity = Vector3.Lerp(frameVelocity, velocity, k);
+            yawRate = Mathf.Lerp(yawRate, Vector3.SignedAngle(lastFrameForward, forward, up) / dt, k);
+            lastFramePos = pos;
+            lastFrameForward = forward;
         }
 
         // kéo điểm dự đoán về trong tầm với của gốc chân theo phương ngang, tránh đặt chân quá xa khi xoay gắt
@@ -191,25 +235,77 @@ namespace Vtcong.MultiLeg
             return root + up * vertical + flat * (Mathf.Sqrt(limit * limit - vertical * vertical) / flatLength);
         }
 
-        // dò mặt dưới điểm dự đoán; trượt thì dò từ gốc chân, rồi dò ngược về thân (trên và dưới mép lồi)
+        // dò điểm đặt chân: mặt dưới điểm dự đoán phải với tới, không bị vật che, không quá dốc;
+        // mặt đó thấp hơn hẳn mặt đang đứng (mép bậc) thì ưu tiên giữ chân trên mặt đang đứng, kéo điểm về phía thân;
+        // đang leo thì cho bám cả tường trước mặt và mặt bên kia mép lồi
         void Probe(LegChain leg, Vector3 point, Vector3 up)
         {
             var p = Profile;
             var self = Frame;
-            var above = leg.Reach * p.RayAbove;
-            if (SurfaceProbe.Cast(point + up * above, -up, above + leg.Reach * p.RayBelow, p.GroundMask, self, out var hit) ||
-                SurfaceProbe.Cast(leg.upper.position, point - leg.upper.position, leg.Reach * 1.1f, p.GroundMask, self, out hit) ||
-                SurfaceProbe.Cast(point, self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit) ||
-                SurfaceProbe.Cast(point - up * (leg.Reach * 0.5f), self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit))
+            if (FootHit(leg, point, up, out var hit))
             {
-                leg.desired = hit.point;
-                leg.desiredNormal = hit.normal;
-                leg.hasGround = true;
+                if (Drop(hit.point, up) > leg.Reach * p.EdgeDrop && InwardHit(leg, point, up, out var near)) hit = near;
+                SetDesired(leg, hit);
+                return;
+            }
+            if (InwardHit(leg, point, up, out hit))
+            {
+                SetDesired(leg, hit);
+                return;
+            }
+            var hip = leg.upper.position;
+            if (Climbing && (SurfaceProbe.Cast(hip, point - hip, leg.Reach * 1.1f, p.GroundMask, self, out hit) ||
+                             SurfaceProbe.Cast(point, self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit) ||
+                             SurfaceProbe.Cast(point - up * (leg.Reach * 0.5f), self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit)))
+            {
+                SetDesired(leg, hit);
                 return;
             }
             leg.desired = point - up * (leg.Reach * 0.15f);
             leg.desiredNormal = up;
             leg.hasGround = false;
+        }
+
+        // tia thẳng xuống tại điểm dự đoán, chỉ nhận mặt chân đặt được
+        bool FootHit(LegChain leg, Vector3 point, Vector3 up, out RaycastHit hit)
+        {
+            var p = Profile;
+            var above = leg.Reach * p.RayAbove;
+            return SurfaceProbe.Cast(point + up * above, -up, above + leg.Reach * p.RayBelow, p.GroundMask, Frame, out hit) && Usable(leg, hit, up);
+        }
+
+        // kéo dần điểm dự đoán về phía háng, lấy mặt đầu tiên đặt được và không thấp hơn hẳn mặt đang đứng
+        bool InwardHit(LegChain leg, Vector3 point, Vector3 up, out RaycastHit hit)
+        {
+            var hip = leg.upper.position;
+            var anchor = hip - up * Vector3.Dot(hip - point, up);
+            var limit = leg.Reach * Profile.EdgeDrop;
+            for (var i = 1; i <= 3; i++)
+                if (FootHit(leg, Vector3.Lerp(point, anchor, i * 0.2f), up, out hit) && Drop(hit.point, up) <= limit) return true;
+            hit = default;
+            return false;
+        }
+
+        // mặt đặt được: không dốc quá giới hạn (trừ khi leo), trong tầm với, không bị tường che giữa háng và điểm đặt
+        bool Usable(LegChain leg, RaycastHit hit, Vector3 up)
+        {
+            if (!Climbing && Vector3.Angle(hit.normal, up) > Profile.MaxFootSlope) return false;
+            var hip = leg.upper.position;
+            if ((hit.point - hip).sqrMagnitude > leg.Reach * leg.Reach) return false;
+            var height = Mathf.Max(Vector3.Dot(hip - hit.point, up), leg.Reach * 0.2f);
+            var over = hit.point + up * height - hip;
+            return !SurfaceProbe.Cast(hip, over, over.magnitude, Profile.GroundMask, Frame, out _);
+        }
+
+        // độ sâu của điểm so với mặt phẳng khung đang đứng
+        float Drop(Vector3 point, Vector3 up) => Vector3.Dot(Frame.position - point, up);
+
+        // ghi điểm đặt chân mong muốn từ kết quả dò
+        static void SetDesired(LegChain leg, RaycastHit hit)
+        {
+            leg.desired = hit.point;
+            leg.desiredNormal = hit.normal;
+            leg.hasGround = true;
         }
 
         // chọn chân cần bước theo sai lệch, không cho hai chân kề nhau cùng bước
@@ -255,9 +351,10 @@ namespace Vtcong.MultiLeg
                 var leg = legs[index];
                 var error = StepError(leg);
                 var span = (leg.FootPosition - leg.upper.position).sqrMagnitude / (leg.Reach * leg.Reach);
-                if (stepping >= maxStepping && span <= 1f) break;
-                var minSpan = Mathf.Max(0.3f, leg.MinReach * 1.15f / leg.Reach);
+                var minSpan = MinSpan(leg);
                 var outOfRange = (span > 0.88f || span < minSpan * minSpan) && error > leg.Reach * 0.05f;
+                var urgent = outOfRange || error > leg.Reach * UrgentError;
+                if (stepping >= maxStepping && !urgent) continue;
                 var need = leg.State == LegState.Airborne ? leg.hasGround
                     : !leg.hasGround || outOfRange || error > leg.Reach * p.StepThreshold || (settle && error > leg.Reach * p.IdleSettleThreshold);
                 if (!need) continue;
@@ -267,7 +364,7 @@ namespace Vtcong.MultiLeg
                     leg.FootNormal = leg.desiredNormal;
                     continue;
                 }
-                if (NeighborStepping(leg) && !outOfRange) continue;
+                if (NeighborStepping(leg) && !urgent) continue;
                 if (settle && stepping > 0) break;
                 if (!leg.hasGround)
                 {
@@ -308,12 +405,16 @@ namespace Vtcong.MultiLeg
         // khoảng cách từ chân hiện tại tới điểm mong muốn
         static float StepError(LegChain leg) => Vector3.Distance(leg.FootPosition, leg.desired);
 
-        // thứ tự ưu tiên bước: chân gần hết tầm với lên trước, sau đó theo độ lệch
+        // thứ tự ưu tiên bước: chân gần hết tầm với hoặc bị gập sát thân lên trước, sau đó theo độ lệch
         static float StepPriority(LegChain leg)
         {
             var span = (leg.FootPosition - leg.upper.position).sqrMagnitude / (leg.Reach * leg.Reach);
-            return StepError(leg) + (span > 0.88f ? leg.Reach * 10f : 0f);
+            var minSpan = MinSpan(leg);
+            return StepError(leg) + (span > 0.88f || span < minSpan * minSpan ? leg.Reach * 10f : 0f);
         }
+
+        // khoảng cách tối thiểu từ háng tới bàn chân (theo tầm với) trước khi coi là gập sát thân
+        static float MinSpan(LegChain leg) => Mathf.Max(0.3f, leg.MinReach * 1.15f / leg.Reach, leg.restSpan * FoldRatio);
 
         // có chân hàng xóm nào đang bước không
         bool NeighborStepping(LegChain leg)
