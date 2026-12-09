@@ -48,6 +48,29 @@ Với controller có sẵn, giữ tốc độ di chuyển trong tầm chân theo
 Animator không nên key bone chân vì IK ghi đè lên. Sinh vật dùng `SurfaceMotor` thì script điều khiển
 chỉ cần gọi `motor.SetMoveInput(hướng)` mỗi frame; `CreatureKeyboardInput` là bản mẫu dùng WASD.
 
+## Khoá camera
+
+`CreatureCameraLock` (Creature Setup gắn sẵn) có ba kiểu, đổi bằng `Mode` hoặc `NextMode()`:
+
+| Kiểu | Thân | Đầu |
+|---|---|---|
+| `HeadLook` | Quay theo hướng đi | Nhìn theo camera (giới hạn góc của `BodySegments`) |
+| `BodyFollow` | Luôn quay theo hướng camera, kể cả đứng yên; đi ngang, đi lùi theo input | Nhìn theo camera |
+| `Free` | Quay theo hướng đi | Nhìn theo hướng đi, đứng yên thì nhìn thẳng |
+
+Với `SurfaceMotor`, component tự gọi `SetFacing` / `ClearFacing`. Với controller riêng của game, đọc
+hai giá trị khi xoay thân và báo hướng đi mỗi frame:
+
+```csharp
+cameraLock.SetMoveDirection(moveDir);                       // trong Update
+var lockBody = cameraLock && cameraLock.LocksBody;          // trong FixedUpdate
+if (isMoving || lockBody)
+    rb.MoveRotation(Quaternion.RotateTowards(rb.rotation,
+        Quaternion.LookRotation(lockBody ? cameraLock.FacingDirection : moveDir), rotateSpeed * dt));
+```
+
+Camera mặc định là `Camera.main`; game dùng camera khác thì gán `cameraLock.View`.
+
 ## Thành phần
 
 | Thành phần | Việc |
@@ -58,7 +81,8 @@ chỉ cần gọi `motor.SetMoveInput(hướng)` mỗi frame; `CreatureKeyboardI
 | `BodyRigDetector` | Dò chuỗi đầu `Neck(_số)?|Head` và chuỗi đuôi `(Abdomen|Tail)_số` theo tên bone. |
 | `LocomotionProfile` | ScriptableObject chứa thông số bước và thân. Bỏ trống thì dùng giá trị mặc định. |
 | `LegRigDetector` | `Detect`: dò chân theo tên từng bone, mặc định `Leg_(L|R)(số)_(Coxa|Femur|Tibia|Tarsus|Tip)`. `DetectChains`: chỉ cần tên bone gốc mỗi chân, đi xuống bone con tới ngọn; thiếu bone mũi chân thì tự tạo từ đỉnh mesh skin. |
-| `CreatureKeyboardInput` | Điều khiển mẫu: WASD theo camera, C bật leo tường, đầu nhìn theo camera. Chỉ có khi project cài Input System. |
+| `CreatureKeyboardInput` | Điều khiển mẫu: WASD theo camera, C bật leo tường, V đổi kiểu khoá camera. Chỉ có khi project cài Input System. |
+| `CreatureCameraLock` | Ba kiểu khoá camera: đầu nhìn theo, thân xoay theo, không khoá. |
 | `PlaceholderCreatureBuilder` | Dựng kiến và nhện bằng primitive để thử khi chưa có model. |
 
 `LegLocomotion` không phụ thuộc `SurfaceMotor`: gốc sinh vật có thể do bất kỳ controller nào di chuyển

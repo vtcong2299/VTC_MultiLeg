@@ -35,6 +35,7 @@ namespace Vtcong.MultiLeg.Editor
         const string AgentTypeName = "UnityEngine.AI.NavMeshAgent, UnityEngine.AIModule";
         static readonly string[] ModeLabels = { "Theo bone gốc mỗi chân (tên tuỳ ý)", "Theo tên từng đốt (Leg_L1_Femur...)" };
         static readonly string[] MoverLabels = { "Tự nhận (có Rigidbody/CharacterController/NavMeshAgent thì dùng)", "SurfaceMotor của package", "Controller có sẵn của game" };
+        static readonly string[] LockLabels = { "Đầu nhìn theo camera", "Thân xoay theo camera", "Không khoá" };
         static readonly string[] PoseLabels = { "Tự nhận (có Animator thì Animator)", "Bind Pose", "Animator" };
 
         [SerializeField] GameObject target;
@@ -52,6 +53,8 @@ namespace Vtcong.MultiLeg.Editor
         [SerializeField] bool climbWalls;
         [SerializeField] bool addBody = true;
         [SerializeField] bool addKeyboard = true;
+        [SerializeField] bool addCameraLock = true;
+        [SerializeField] CameraLockMode lockMode = CameraLockMode.HeadLook;
         [SerializeField] LocomotionProfile profile;
 
         readonly List<LegChain> legs = new List<LegChain>();
@@ -124,6 +127,12 @@ namespace Vtcong.MultiLeg.Editor
             stanceWidth = EditorGUILayout.Slider(new GUIContent("Stance Width", "> 1 khi chân trong bind pose khép sát thân"), stanceWidth, 0.5f, 2f);
             fixFacing = EditorGUILayout.Toggle(new GUIContent("Tự xoay model quay ngược", "Đầu nằm phía -Z của gốc thì xoay phần model chứa đầu 180°"), fixFacing);
             addBody = EditorGUILayout.Toggle(new GUIContent("Body Segments", "Đầu nhìn theo hướng, đuôi kéo theo, thân nghiêng khi cua"), addBody);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                addCameraLock = EditorGUILayout.Toggle(new GUIContent("Khoá camera", "Đầu nhìn theo camera / thân xoay theo camera / không khoá"), addCameraLock);
+                using (new EditorGUI.DisabledScope(!addCameraLock))
+                    lockMode = (CameraLockMode)EditorGUILayout.Popup((int)lockMode, LockLabels);
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 profile = (LocomotionProfile)EditorGUILayout.ObjectField("Profile", profile, typeof(LocomotionProfile), false);
@@ -337,7 +346,9 @@ namespace Vtcong.MultiLeg.Editor
             else SetupMotor(root);
             var locomotion = SetupLocomotion(root);
             var body = addBody ? SetupBody(root, locomotion) : root.GetComponent<BodySegments>();
-            if (!existing && addKeyboard) AddKeyboard(root, root.GetComponent<SurfaceMotor>(), body, recordUndo && !stage);
+            var motor = root.GetComponent<SurfaceMotor>();
+            var cameraLock = addCameraLock ? SetupCameraLock(root, body, existing ? null : motor, existing) : root.GetComponent<CreatureCameraLock>();
+            if (!existing && addKeyboard) AddKeyboard(root, motor, cameraLock, recordUndo && !stage);
             if (recordUndo && !stage) EnsureBehaviourManager();
             else notes.Add("Scene game cần có BehaviourManager (scene có CustomBehaviour thì thường đã có).");
 
@@ -435,7 +446,7 @@ namespace Vtcong.MultiLeg.Editor
         }
 
         // thêm điều khiển WASD qua tên kiểu; chỉ gán camera khi sửa trong scene, prefab tự lấy Camera.main lúc chạy
-        void AddKeyboard(Transform root, SurfaceMotor motor, BodySegments body, bool sceneCamera)
+        void AddKeyboard(Transform root, SurfaceMotor motor, CreatureCameraLock cameraLock, bool sceneCamera)
         {
             var type = Type.GetType(InputTypeName);
             if (type == null) return;
@@ -443,9 +454,22 @@ namespace Vtcong.MultiLeg.Editor
             if (!input) input = recordUndo ? Undo.AddComponent(root.gameObject, type) : root.gameObject.AddComponent(type);
             var so = new SerializedObject(input);
             so.FindProperty("motor").objectReferenceValue = motor;
-            so.FindProperty("body").objectReferenceValue = body;
+            so.FindProperty("cameraLock").objectReferenceValue = cameraLock;
             if (sceneCamera && !so.FindProperty("view").objectReferenceValue) so.FindProperty("view").objectReferenceValue = Camera.main;
             so.ApplyModifiedProperties();
+        }
+
+        // gắn khoá camera; component đã có thì giữ kiểu khoá trừ khi bật ghi đè
+        CreatureCameraLock SetupCameraLock(Transform root, BodySegments body, SurfaceMotor motor, bool existing)
+        {
+            var isNew = !root.TryGetComponent(out CreatureCameraLock cameraLock);
+            if (isNew) cameraLock = AddComp<CreatureCameraLock>(root.gameObject);
+            Record(cameraLock, "Setup camera lock");
+            cameraLock.Configure(body, motor, root);
+            if (isNew || overwrite) cameraLock.Mode = lockMode;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(cameraLock);
+            if (existing) notes.Add("Khoá thân theo camera (BodyFollow) cần controller của game đọc cameraLock.LocksBody và FacingDirection, xem README.");
+            return cameraLock;
         }
 
         // scene chưa có BehaviourManager thì tạo một cái

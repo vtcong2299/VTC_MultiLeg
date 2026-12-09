@@ -4,6 +4,20 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- `CreatureCameraLock`: ba kiểu khoá camera `HeadLook` (đầu nhìn theo camera), `BodyFollow` (thân xoay
+  theo camera, vẫn đi ngang, đi lùi được), `Free` (không khoá, đầu nhìn theo hướng đi). Điều khiển
+  `BodySegments` và `SurfaceMotor` nếu có; controller riêng của game đọc `LocksBody` và
+  `FacingDirection` để xoay thân, gọi `SetMoveDirection` để đầu quay trước khi rẽ.
+- Creature Setup gắn `CreatureCameraLock` và chọn kiểu khoá ban đầu.
+- `CreatureKeyboardInput`: phím V đổi kiểu khoá camera.
+
+### Changed
+- `CreatureKeyboardInput` bỏ trường `body` và `headFollowsCamera`; hướng nhìn của đầu do
+  `CreatureCameraLock` lo.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added
