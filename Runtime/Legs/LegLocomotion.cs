@@ -29,6 +29,8 @@ namespace Vtcong.MultiLeg
         public Transform Frame => frame ? frame : transform;
         public Transform Body => body;
         public LocomotionProfile Profile => profile ? profile : LocomotionProfile.Fallback;
+        public LocomotionProfile ProfileAsset => profile;
+        public LegPoseSource PoseSource { get => poseSource; set => poseSource = value; }
         public float IKWeight => ikWeight;
         public LegGizmos Gizmos => gizmos;
         public bool Procedural { get => procedural; set => procedural = value; }

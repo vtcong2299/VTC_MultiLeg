@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Vtcong.Core;
+using Object = UnityEngine.Object;
 
 namespace Vtcong.MultiLeg.Editor
 {
@@ -16,16 +17,37 @@ namespace Vtcong.MultiLeg.Editor
             ByPartName
         }
 
+        enum MoverMode
+        {
+            Auto,
+            SurfaceMotor,
+            ExistingController
+        }
+
+        enum PoseMode
+        {
+            Auto,
+            BindPose,
+            Animator
+        }
+
         const string InputTypeName = "Vtcong.MultiLeg.CreatureKeyboardInput, vtcong.multileg.input";
+        const string AgentTypeName = "UnityEngine.AI.NavMeshAgent, UnityEngine.AIModule";
         static readonly string[] ModeLabels = { "Theo bone gốc mỗi chân (tên tuỳ ý)", "Theo tên từng đốt (Leg_L1_Femur...)" };
+        static readonly string[] MoverLabels = { "Tự nhận (có Rigidbody/CharacterController/NavMeshAgent thì dùng)", "SurfaceMotor của package", "Controller có sẵn của game" };
+        static readonly string[] PoseLabels = { "Tự nhận (có Animator thì Animator)", "Bind Pose", "Animator" };
 
         [SerializeField] GameObject target;
         [SerializeField] DetectMode mode = DetectMode.ByChain;
         [SerializeField] string chainPattern = "Leg_[A-Za-z]+_1_[LR]";
         [SerializeField] string partPattern = LegRigDetector.DefaultPattern;
         [SerializeField] bool firstJointIsHip;
-        [SerializeField] bool createRoot = true;
         [SerializeField] bool makeReadable = true;
+        [SerializeField] MoverMode moverMode = MoverMode.Auto;
+        [SerializeField] PoseMode poseMode = PoseMode.Auto;
+        [SerializeField] bool createRoot = true;
+        [SerializeField] bool fixFacing = true;
+        [SerializeField] bool overwrite;
         [SerializeField, Range(0.5f, 2f)] float stanceWidth = 1f;
         [SerializeField] bool climbWalls;
         [SerializeField] bool addBody = true;
@@ -36,6 +58,8 @@ namespace Vtcong.MultiLeg.Editor
         readonly List<string> errors = new List<string>();
         readonly List<Transform> head = new List<Transform>();
         readonly List<Transform> tail = new List<Transform>();
+        readonly List<string> notes = new List<string>();
+        bool recordUndo;
         string report;
         MessageType reportType;
         Vector2 scroll;
@@ -66,7 +90,7 @@ namespace Vtcong.MultiLeg.Editor
         void OnGUI()
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
-            EditorGUILayout.HelpBox("Chọn model (trong scene hoặc prefab), bấm Dò thử để xem chân tìm được, rồi bấm Setup.", MessageType.None);
+            EditorGUILayout.HelpBox("Chọn model, prefab hoặc player có sẵn controller, bấm Dò thử để xem kết quả, rồi bấm Setup.", MessageType.None);
             target = (GameObject)EditorGUILayout.ObjectField("Model / sinh vật", target, typeof(GameObject), true);
 
             EditorGUILayout.Space();
@@ -78,22 +102,34 @@ namespace Vtcong.MultiLeg.Editor
                 firstJointIsHip = EditorGUILayout.Toggle(new GUIContent("Khớp đầu là háng", "Tắt: khớp 1 là đùi, gối gập ở khớp 2 (kiến, nhện)"), firstJointIsHip);
             }
             else partPattern = EditorGUILayout.TextField(new GUIContent("Regex từng đốt", "3 nhóm: bên, số thứ tự, tên đốt"), partPattern);
-            makeReadable = EditorGUILayout.Toggle(new GUIContent("Bật Read/Write mesh", "Cần để tự tạo mũi chân từ mesh skin"), makeReadable);
+            makeReadable = EditorGUILayout.Toggle(new GUIContent("Bật Read/Write mesh", "Cần để tự tạo mũi chân từ mesh skin; đổi import setting của model"), makeReadable);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Thành phần", EditorStyles.boldLabel);
-            createRoot = EditorGUILayout.Toggle(new GUIContent("Tạo gốc rỗng bọc model", "Gốc là khung di chuyển, model nằm bên trong"), createRoot);
+            EditorGUILayout.LabelField("Di chuyển", EditorStyles.boldLabel);
+            moverMode = (MoverMode)EditorGUILayout.Popup("Ai di chuyển gốc", (int)moverMode, MoverLabels);
+            var existing = UsesExisting(target ? FindMover(target.transform) : null);
+            using (new EditorGUI.DisabledScope(existing))
+            {
+                createRoot = EditorGUILayout.Toggle(new GUIContent("Tạo gốc rỗng bọc model", "Chỉ khi dùng SurfaceMotor và model chưa có gốc"), createRoot);
+                climbWalls = EditorGUILayout.Toggle("Leo tường", climbWalls);
+                var inputType = Type.GetType(InputTypeName);
+                using (new EditorGUI.DisabledScope(inputType == null))
+                    addKeyboard = EditorGUILayout.Toggle(inputType == null ? "Điều khiển WASD (cần Input System)" : "Điều khiển WASD", addKeyboard);
+            }
+            if (existing) EditorGUILayout.HelpBox("Dùng controller có sẵn: chỉ gắn LegLocomotion và BodySegments lên gốc đang di chuyển, không thêm SurfaceMotor và điều khiển WASD.", MessageType.Info);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Chân và thân", EditorStyles.boldLabel);
+            poseMode = (PoseMode)EditorGUILayout.Popup("Tư thế gốc của chân", (int)poseMode, PoseLabels);
             stanceWidth = EditorGUILayout.Slider(new GUIContent("Stance Width", "> 1 khi chân trong bind pose khép sát thân"), stanceWidth, 0.5f, 2f);
-            climbWalls = EditorGUILayout.Toggle("Leo tường", climbWalls);
+            fixFacing = EditorGUILayout.Toggle(new GUIContent("Tự xoay model quay ngược", "Đầu nằm phía -Z của gốc thì xoay phần model chứa đầu 180°"), fixFacing);
             addBody = EditorGUILayout.Toggle(new GUIContent("Body Segments", "Đầu nhìn theo hướng, đuôi kéo theo, thân nghiêng khi cua"), addBody);
-            var inputType = Type.GetType(InputTypeName);
-            using (new EditorGUI.DisabledScope(inputType == null))
-                addKeyboard = EditorGUILayout.Toggle(inputType == null ? "Điều khiển WASD (cần Input System)" : "Điều khiển WASD", addKeyboard);
             using (new EditorGUILayout.HorizontalScope())
             {
                 profile = (LocomotionProfile)EditorGUILayout.ObjectField("Profile", profile, typeof(LocomotionProfile), false);
                 if (GUILayout.Button("Tạo", GUILayout.Width(50f))) CreateProfile();
             }
+            overwrite = EditorGUILayout.Toggle(new GUIContent("Ghi đè cấu hình có sẵn", "Tắt: component đã có thì chỉ điền chỗ còn trống, giữ chỉnh tay"), overwrite);
 
             EditorGUILayout.Space();
             using (new EditorGUI.DisabledScope(!target || EditorApplication.isPlaying))
@@ -121,9 +157,13 @@ namespace Vtcong.MultiLeg.Editor
 
         #region Detect
 
-        // dò trên bản sao ẩn để xem kết quả mà không sửa model
+        // dò trên bản sao ẩn để xem kết quả mà không sửa object
         void Preview()
         {
+            notes.Clear();
+            var mover = FindMover(target.transform);
+            var existing = UsesExisting(mover);
+            notes.Add(existing ? $"Di chuyển: controller có sẵn ({(mover ? mover.GetType().Name + " trên " + mover.name : "không thấy, dùng object đã chọn")})." : "Di chuyển: SurfaceMotor của package.");
             var clone = Instantiate(target);
             clone.hideFlags = HideFlags.HideAndDontSave;
             try
@@ -131,7 +171,8 @@ namespace Vtcong.MultiLeg.Editor
                 if (makeReadable) MakeReadable(clone.transform);
                 Detect(clone.transform);
                 BodyRigDetector.Detect(clone.transform, head, tail);
-                SetReport(BuildReport(clone.transform), legs.Count > 0 ? MessageType.Info : MessageType.Warning);
+                if (FacesBackward(clone.transform)) notes.Add(fixFacing ? "Đầu đang ở phía -Z: Setup sẽ xoay model 180°." : "Cảnh báo: đầu đang ở phía -Z, bật Tự xoay model hoặc xoay tay 180°.");
+                SetReport(BuildReport(), legs.Count > 0 ? MessageType.Info : MessageType.Warning);
             }
             finally
             {
@@ -165,14 +206,38 @@ namespace Vtcong.MultiLeg.Editor
             }
         }
 
-        // liệt kê chân, đầu, đuôi, lỗi và cảnh báo hướng model
-        string BuildReport(Transform root)
+        // bộ di chuyển có sẵn ở object hoặc cha: Rigidbody, CharacterController, NavMeshAgent
+        static Component FindMover(Transform t)
+        {
+            if (!t) return null;
+            var rb = t.GetComponentInParent<Rigidbody>(true);
+            if (rb) return rb;
+            var cc = t.GetComponentInParent<CharacterController>(true);
+            if (cc) return cc;
+            var agentType = Type.GetType(AgentTypeName);
+            return agentType != null ? t.GetComponentInParent(agentType, true) : null;
+        }
+
+        // có dùng controller của game thay cho SurfaceMotor không
+        bool UsesExisting(Component mover) => moverMode == MoverMode.ExistingController || (moverMode == MoverMode.Auto && mover);
+
+        // đầu nằm phía sau gốc theo trục Z
+        bool FacesBackward(Transform root)
+        {
+            BodyRigDetector.Detect(root, head, tail);
+            return head.Count > 0 && root.InverseTransformPoint(head[head.Count - 1].position).z < 0f;
+        }
+
+        // liệt kê chân, đầu, đuôi, tốc độ gợi ý, ghi chú và lỗi
+        string BuildReport()
         {
             var sb = new StringBuilder();
             sb.AppendLine($"Tìm được {legs.Count} chân:");
+            var reach = 0f;
             for (var i = 0; i < legs.Count; i++)
             {
                 var leg = legs[i];
+                reach += leg.MeasureReach() / legs.Count;
                 sb.Append("  ").Append(leg.name).Append(leg.UsesThreeBone ? " (IK 3 đốt): " : " (IK 2 đốt): ");
                 if (leg.hip) sb.Append(leg.hip.name).Append(" > ");
                 sb.Append(leg.upper.name).Append(" > ").Append(leg.lower.name).Append(" > ");
@@ -180,9 +245,9 @@ namespace Vtcong.MultiLeg.Editor
                 sb.AppendLine(leg.tip.name);
             }
             sb.AppendLine($"Đầu: {head.Count} khớp, đuôi: {tail.Count} đốt.");
+            if (legs.Count > 0) sb.AppendLine($"Tầm với chân ~{reach:F2} m, tốc độ di chuyển nên ≤ ~{reach * 2.5f:F1} m/s (ước lượng), nhanh hơn chân sẽ trượt.");
+            for (var i = 0; i < notes.Count; i++) sb.AppendLine(notes[i]);
             for (var i = 0; i < errors.Count; i++) sb.AppendLine("Lỗi: " + errors[i]);
-            if (head.Count > 0 && root.InverseTransformPoint(head[head.Count - 1].position).z < 0f)
-                sb.AppendLine("Cảnh báo: đầu đang ở phía -Z, xoay model 180° quanh trục Y để đầu hướng về +Z.");
             return sb.ToString().TrimEnd();
         }
 
@@ -197,105 +262,224 @@ namespace Vtcong.MultiLeg.Editor
 
         #region Setup
 
-        // tạo gốc, dò chân, gắn script, điền tham chiếu, gộp thành một bước Undo
+        // chọn nơi setup: model thì tạo bản trong scene, prefab thì sửa thẳng asset, còn lại sửa object trong scene
         void Setup()
         {
+            notes.Clear();
+            if (!EditorUtility.IsPersistent(target)) RunWithUndo(target, false);
+            else if (PrefabUtility.GetPrefabAssetType(target) == PrefabAssetType.Model) RunWithUndo(target, true);
+            else SetupPrefabAsset(AssetDatabase.GetAssetPath(target));
+        }
+
+        // setup object trong scene hoặc Prefab Mode (model thì tạo bản trong scene trước), gộp thành một bước Undo
+        void RunWithUndo(GameObject go, bool instantiate)
+        {
+            recordUndo = true;
             Undo.IncrementCurrentGroup();
             var group = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Multi-Leg Creature Setup");
-
-            var go = target;
-            if (EditorUtility.IsPersistent(go))
+            if (instantiate)
             {
                 go = (GameObject)PrefabUtility.InstantiatePrefab(go);
                 Undo.RegisterCreatedObjectUndo(go, "Instantiate model");
             }
-            var root = createRoot && !go.GetComponent<LegLocomotion>() ? WrapInRoot(go.transform) : go.transform;
-            if (makeReadable) MakeReadable(root);
-
-            var before = new HashSet<Transform>(root.GetComponentsInChildren<Transform>(true));
-            Detect(root);
-            foreach (var t in root.GetComponentsInChildren<Transform>(true))
-                if (!before.Contains(t)) Undo.RegisterCreatedObjectUndo(t.gameObject, "Create leg tip");
-            BodyRigDetector.Detect(root, head, tail);
-            if (legs.Count == 0)
-            {
-                SetReport(BuildReport(root) + "\nKhông có chân nào, chưa gắn script.", MessageType.Error);
-                Undo.CollapseUndoOperations(group);
-                return;
-            }
-
-            var motor = GetOrAdd<SurfaceMotor>(root);
-            var locomotion = GetOrAdd<LegLocomotion>(root);
-            var reach = 0f;
-            for (var i = 0; i < legs.Count; i++) reach += legs[i].MeasureReach() / legs.Count;
-
-            Undo.RecordObject(motor, "Setup motor");
-            motor.ClimbWalls = climbWalls;
-            motor.MoveSpeed = reach * 1.2f;
-            Undo.RecordObject(locomotion, "Setup locomotion");
-            locomotion.Configure(root, legs.ToArray(), null, profile);
-            locomotion.StanceWidth = stanceWidth;
-            PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
-            PrefabUtility.RecordPrefabInstancePropertyModifications(locomotion);
-
-            BodySegments body = null;
-            if (addBody)
-            {
-                body = GetOrAdd<BodySegments>(root);
-                Undo.RecordObject(body, "Setup body");
-                body.Configure(head.ToArray(), tail.ToArray(), locomotion);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(body);
-            }
-            if (addKeyboard) AddKeyboard(root, motor, body);
-            EnsureBehaviourManager();
-
+            var root = Run(go, true);
             Undo.CollapseUndoOperations(group);
+            if (!root) return;
             EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
             Selection.activeGameObject = root.gameObject;
             target = root.gameObject;
-            SetReport("Đã setup " + root.name + ".\n" + BuildReport(root), errors.Count > 0 ? MessageType.Warning : MessageType.Info);
         }
 
-        // tạo gốc rỗng cùng vị trí, chỉ giữ góc quay Y, đặt model làm con
-        static Transform WrapInRoot(Transform model)
+        // mở nội dung prefab, setup gốc prefab rồi lưu lại asset
+        void SetupPrefabAsset(string path)
         {
-            var root = new GameObject(model.name + "_Creature").transform;
-            Undo.RegisterCreatedObjectUndo(root.gameObject, "Create creature root");
-            root.SetParent(model.parent, false);
-            root.SetPositionAndRotation(model.position, Quaternion.Euler(0f, model.eulerAngles.y, 0f));
-            Undo.SetTransformParent(model, root, "Parent model");
+            recordUndo = false;
+            var contents = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                if (Run(contents, false)) PrefabUtility.SaveAsPrefabAsset(contents, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+        }
+
+        // xác định gốc, dò chân, gắn component, điền tham chiếu; trả về gốc hoặc null khi không có chân
+        Transform Run(GameObject go, bool canWrap)
+        {
+            var mover = moverMode == MoverMode.SurfaceMotor ? null : FindMover(go.transform);
+            var existing = UsesExisting(mover);
+            var oldLoco = go.GetComponentInParent<LegLocomotion>(true);
+            var stage = PrefabStageUtility.GetPrefabStage(go);
+            if (stage && go == stage.prefabContentsRoot) canWrap = false;
+            Transform root;
+            if (oldLoco) root = oldLoco.transform;
+            else if (existing) root = mover ? mover.transform : go.transform;
+            else root = createRoot && canWrap && !go.GetComponent<SurfaceMotor>() ? WrapInRoot(go.transform) : go.transform;
+            notes.Add(existing ? $"Di chuyển: controller có sẵn ({(mover ? mover.GetType().Name : "không thấy Rigidbody/CharacterController/NavMeshAgent")}), gốc là {root.name}." : $"Di chuyển: SurfaceMotor trên {root.name}.");
+
+            if (makeReadable) MakeReadable(root);
+            var before = new HashSet<Transform>(root.GetComponentsInChildren<Transform>(true));
+            Detect(root);
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (!before.Contains(t)) Created(t.gameObject, "Create leg tip");
+            if (fixFacing && FacesBackward(root)) TurnModel(root);
+            BodyRigDetector.Detect(root, head, tail);
+            if (legs.Count == 0)
+            {
+                SetReport(BuildReport() + "\nKhông có chân nào, chưa gắn script.", MessageType.Error);
+                return null;
+            }
+
+            if (existing) SetupExistingMover(root, mover);
+            else SetupMotor(root);
+            var locomotion = SetupLocomotion(root);
+            var body = addBody ? SetupBody(root, locomotion) : root.GetComponent<BodySegments>();
+            if (!existing && addKeyboard) AddKeyboard(root, root.GetComponent<SurfaceMotor>(), body, recordUndo && !stage);
+            if (recordUndo && !stage) EnsureBehaviourManager();
+            else notes.Add("Scene game cần có BehaviourManager (scene có CustomBehaviour thì thường đã có).");
+
+            SetReport($"Đã setup {root.name}.\n" + BuildReport(), errors.Count > 0 ? MessageType.Warning : MessageType.Info);
             return root;
         }
 
-        // lấy component có sẵn hoặc thêm mới có Undo
-        static T GetOrAdd<T>(Transform root) where T : Component =>
-            root.TryGetComponent(out T existing) ? existing : Undo.AddComponent<T>(root.gameObject);
+        // controller có sẵn: không thêm SurfaceMotor, bật Interpolate cho Rigidbody để chân đo vận tốc mượt
+        void SetupExistingMover(Transform root, Component mover)
+        {
+            if (root.GetComponent<SurfaceMotor>()) notes.Add("Cảnh báo: gốc đang có SurfaceMotor, nó sẽ tranh di chuyển với controller của game; nên xoá.");
+            if (!(mover is Rigidbody rb) || rb.interpolation != RigidbodyInterpolation.None) return;
+            Record(rb, "Rigidbody interpolate");
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            notes.Add("Đã bật Interpolate cho Rigidbody (không bật thì chân bước giật).");
+        }
 
-        // thêm điều khiển WASD qua tên kiểu vì assembly input là tuỳ chọn
-        static void AddKeyboard(Transform root, SurfaceMotor motor, BodySegments body)
+        // gắn SurfaceMotor; component đã có thì giữ thông số trừ khi bật ghi đè
+        void SetupMotor(Transform root)
+        {
+            var isNew = !root.TryGetComponent(out SurfaceMotor motor);
+            if (isNew) motor = AddComp<SurfaceMotor>(root.gameObject);
+            if (!isNew && !overwrite) return;
+            Record(motor, "Setup motor");
+            motor.ClimbWalls = climbWalls;
+            motor.MoveSpeed = AverageReach() * 1.2f;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
+        }
+
+        // gắn LegLocomotion; component đã có chân thì chỉ đổi profile và tư thế khi được chọn rõ
+        LegLocomotion SetupLocomotion(Transform root)
+        {
+            var isNew = !root.TryGetComponent(out LegLocomotion locomotion);
+            if (isNew) locomotion = AddComp<LegLocomotion>(root.gameObject);
+            Record(locomotion, "Setup locomotion");
+            var fill = isNew || overwrite || locomotion.Legs.Length == 0;
+            var useProfile = profile ? profile : locomotion.ProfileAsset;
+            var pose = fill || poseMode != PoseMode.Auto ? ResolvePose(root) : locomotion.PoseSource;
+            if (fill)
+            {
+                locomotion.Configure(root, legs.ToArray(), overwrite ? null : locomotion.Body, useProfile, pose);
+                locomotion.StanceWidth = stanceWidth;
+            }
+            else
+            {
+                locomotion.Configure(locomotion.Frame, locomotion.Legs, locomotion.Body, useProfile, pose);
+                notes.Add("LegLocomotion đã có chân: giữ nguyên danh sách chân và chỉnh tay (bật Ghi đè để dò lại).");
+            }
+            PrefabUtility.RecordPrefabInstancePropertyModifications(locomotion);
+            return locomotion;
+        }
+
+        // gắn BodySegments; chuỗi đầu đuôi đã có thì giữ trừ khi bật ghi đè
+        BodySegments SetupBody(Transform root, LegLocomotion locomotion)
+        {
+            var isNew = !root.TryGetComponent(out BodySegments body);
+            if (isNew) body = AddComp<BodySegments>(root.gameObject);
+            var keep = !isNew && !overwrite && (body.HeadChain.Length > 0 || body.TailChain.Length > 0);
+            Record(body, "Setup body");
+            body.Configure(keep ? body.HeadChain : head.ToArray(), keep ? body.TailChain : tail.ToArray(), locomotion);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(body);
+            return body;
+        }
+
+        // tư thế gốc của chân: Animator khi model có Animator đang chạy controller
+        LegPoseSource ResolvePose(Transform root)
+        {
+            if (poseMode == PoseMode.BindPose) return LegPoseSource.BindPose;
+            if (poseMode == PoseMode.Animator) return LegPoseSource.Animator;
+            var animator = root.GetComponentInChildren<Animator>(true);
+            return animator && animator.runtimeAnimatorController ? LegPoseSource.Animator : LegPoseSource.BindPose;
+        }
+
+        // xoay 180° phần con của gốc có chứa đầu, giữ nguyên các object khác của gốc
+        void TurnModel(Transform root)
+        {
+            var part = head[head.Count - 1];
+            while (part.parent && part.parent != root) part = part.parent;
+            if (part.parent != root) return;
+            Record(part, "Turn model");
+            part.RotateAround(root.position, root.up, 180f);
+            notes.Add($"Đã xoay {part.name} 180° để đầu hướng về +Z của gốc.");
+        }
+
+        // tạo gốc rỗng cùng vị trí, chỉ giữ góc quay Y, đặt model làm con
+        Transform WrapInRoot(Transform model)
+        {
+            var root = new GameObject(model.name + "_Creature").transform;
+            Created(root.gameObject, "Create creature root");
+            root.SetParent(model.parent, false);
+            root.SetPositionAndRotation(model.position, Quaternion.Euler(0f, model.eulerAngles.y, 0f));
+            if (recordUndo) Undo.SetTransformParent(model, root, "Parent model");
+            else model.SetParent(root, true);
+            return root;
+        }
+
+        // thêm điều khiển WASD qua tên kiểu; chỉ gán camera khi sửa trong scene, prefab tự lấy Camera.main lúc chạy
+        void AddKeyboard(Transform root, SurfaceMotor motor, BodySegments body, bool sceneCamera)
         {
             var type = Type.GetType(InputTypeName);
             if (type == null) return;
             var input = root.GetComponent(type);
-            if (!input) input = Undo.AddComponent(root.gameObject, type);
+            if (!input) input = recordUndo ? Undo.AddComponent(root.gameObject, type) : root.gameObject.AddComponent(type);
             var so = new SerializedObject(input);
             so.FindProperty("motor").objectReferenceValue = motor;
             so.FindProperty("body").objectReferenceValue = body;
-            if (!so.FindProperty("view").objectReferenceValue) so.FindProperty("view").objectReferenceValue = Camera.main;
+            if (sceneCamera && !so.FindProperty("view").objectReferenceValue) so.FindProperty("view").objectReferenceValue = Camera.main;
             so.ApplyModifiedProperties();
         }
 
         // scene chưa có BehaviourManager thì tạo một cái
-        static void EnsureBehaviourManager()
+        void EnsureBehaviourManager()
         {
 #if UNITY_2023_1_OR_NEWER
             if (FindAnyObjectByType<BehaviourManager>()) return;
 #else
             if (FindObjectOfType<BehaviourManager>()) return;
 #endif
-            var go = new GameObject("BehaviourManager", typeof(BehaviourManager));
-            Undo.RegisterCreatedObjectUndo(go, "Create BehaviourManager");
+            Created(new GameObject("BehaviourManager", typeof(BehaviourManager)), "Create BehaviourManager");
+        }
+
+        // tầm với trung bình của các chân vừa dò
+        float AverageReach()
+        {
+            var reach = 0f;
+            for (var i = 0; i < legs.Count; i++) reach += legs[i].MeasureReach() / legs.Count;
+            return reach;
+        }
+
+        // thêm component, có Undo khi sửa trong scene
+        T AddComp<T>(GameObject go) where T : Component => recordUndo ? Undo.AddComponent<T>(go) : go.AddComponent<T>();
+
+        // ghi lại trạng thái trước khi sửa, có Undo khi sửa trong scene
+        void Record(Object obj, string label)
+        {
+            if (recordUndo) Undo.RecordObject(obj, label);
+        }
+
+        // đăng ký object mới tạo để Undo xoá được
+        void Created(GameObject go, string label)
+        {
+            if (recordUndo) Undo.RegisterCreatedObjectUndo(go, label);
         }
 
         #endregion

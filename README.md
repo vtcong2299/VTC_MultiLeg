@@ -23,17 +23,30 @@ Hoặc trong project đã có VTC Orther: **VTC ▸ Add Package ▸ Multi-Leg Lo
 
 **VTC ▸ Multi-Leg ▸ Creature Setup** (hoặc chuột phải component `LegLocomotion` ▸ Creature Setup):
 
-1. Kéo model vào ô *Model / sinh vật* (object trong scene hoặc prefab, đầu hướng về +Z).
+1. Kéo vào ô *Model / sinh vật*: model fbx, prefab (sửa thẳng asset), object trong scene hoặc trong
+   Prefab Mode.
 2. Chọn cách dò chân: theo bone gốc mỗi chân (regex, ví dụ `Leg_[A-Za-z]+_1_[LR]`) hoặc theo tên từng
    đốt (`Leg_L1_Femur`...). Kiến, nhện có gối nhô cao thì tắt *Khớp đầu là háng*.
-3. Bấm **Dò thử**: bảng kết quả liệt kê từng chân, số đốt IK, đầu, đuôi, lỗi và cảnh báo hướng model.
-4. Bấm **Setup**: tạo gốc rỗng bọc model, gắn `SurfaceMotor`, `LegLocomotion`, `BodySegments`,
-   `CreatureKeyboardInput` (khi có Input System), điền mọi tham chiếu, tạo `BehaviourManager` nếu scene
-   chưa có. Ctrl+Z hoàn tác cả bước.
-5. Vào Play, chọn sinh vật để xem gizmo; chỉnh `StanceWidth`, `moveSpeed`, profile cho vừa.
+3. Chọn *Ai di chuyển gốc*. Mặc định tự nhận: object (hoặc cha) có `Rigidbody`, `CharacterController`
+   hoặc `NavMeshAgent` thì dùng controller có sẵn của game.
+4. Bấm **Dò thử**: liệt kê từng chân, số đốt IK, đầu, đuôi, tốc độ tối đa gợi ý, cách di chuyển, lỗi.
+5. Bấm **Setup**. Ctrl+Z hoàn tác cả bước (trừ khi sửa prefab asset và đổi Read/Write của model).
 
-Script điều khiển của game chỉ cần gọi `motor.SetMoveInput(hướng)` mỗi frame; `CreatureKeyboardInput`
-là bản mẫu dùng WASD.
+| | Sinh vật đứng riêng (SurfaceMotor) | Player có controller sẵn |
+|---|---|---|
+| Gốc | Tạo gốc rỗng bọc model | Object đang có Rigidbody / CharacterController / NavMeshAgent |
+| Component thêm | `SurfaceMotor`, `LegLocomotion`, `BodySegments`, `CreatureKeyboardInput` | `LegLocomotion`, `BodySegments` |
+| Việc khác | Tạo `BehaviourManager` nếu scene chưa có | Bật Interpolate cho Rigidbody nếu đang tắt |
+
+Cả hai trường hợp: đầu model nằm phía -Z của gốc thì tự xoay phần model chứa đầu 180°, các object khác
+của gốc giữ nguyên. Animator có controller thì tư thế gốc của chân lấy từ Animator.
+
+Chạy lại Setup trên object đã setup không ghi đè chỉnh tay (danh sách chân, chỉnh riêng từng chân,
+`StanceWidth`, `moveSpeed`, profile, chuỗi đầu đuôi); bật *Ghi đè cấu hình có sẵn* để dò lại từ đầu.
+
+Với controller có sẵn, giữ tốc độ di chuyển trong tầm chân theo kịp (Dò thử ghi con số gợi ý), và clip
+Animator không nên key bone chân vì IK ghi đè lên. Sinh vật dùng `SurfaceMotor` thì script điều khiển
+chỉ cần gọi `motor.SetMoveInput(hướng)` mỗi frame; `CreatureKeyboardInput` là bản mẫu dùng WASD.
 
 ## Thành phần
 

@@ -4,6 +4,26 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.3.1] - 2026-12-09
+
+### Added
+- Creature Setup: chế độ dùng controller có sẵn (tự nhận `Rigidbody`, `CharacterController`,
+  `NavMeshAgent`): chỉ gắn `LegLocomotion` và `BodySegments` lên gốc đang di chuyển, không tạo gốc bọc,
+  không thêm `SurfaceMotor` và điều khiển WASD, bật Interpolate cho Rigidbody.
+- Creature Setup sửa thẳng prefab asset và chạy được trong Prefab Mode.
+- Creature Setup chọn tư thế gốc của chân (Bind Pose hoặc Animator), báo tốc độ tối đa gợi ý theo tầm
+  với của chân.
+- `LegLocomotion.PoseSource` và `LegLocomotion.ProfileAsset`.
+
+### Fixed
+- Creature Setup tự xoay phần model chứa đầu 180° khi đầu nằm phía -Z của gốc; trước đây gốc bọc lấy
+  luôn góc quay của model nên xoay model trước khi Setup không có tác dụng.
+- Chạy lại Setup không ghi đè chỉnh tay (danh sách chân, chỉnh riêng từng chân, tốc độ, profile, chuỗi
+  đầu đuôi) trừ khi bật *Ghi đè cấu hình có sẵn*.
+- Chạy lại Setup khi chọn model con không tạo thêm gốc lồng.
+- Setup trong Prefab Mode không bọc gốc prefab và không tạo `BehaviourManager` trong prefab.
+- Một lần Ctrl+Z hoàn tác cả bước tạo model trong scene.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
