@@ -1,0 +1,24 @@
+{
+    "name": "vtcong.multileg.editor",
+    "rootNamespace": "Vtcong.MultiLeg.Editor",
+    "references": [
+        "vtcong.multileg.runtime",
+        "vtcong.custombehaviour.runtime",
+        "vtcong.singleton.runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "VTC_HAS_CUSTOMBEHAVIOUR"
+    ],
+    "versionDefines": [
+        { "name": "com.vtcong.custombehaviour", "expression": "1.4.0", "define": "VTC_HAS_CUSTOMBEHAVIOUR" }
+    ],
+    "noEngineReferences": false
+}

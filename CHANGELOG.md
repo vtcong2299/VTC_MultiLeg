@@ -1,0 +1,42 @@
+# Changelog
+
+Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được ghi ở đây.
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
+đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
+
+## [0.3.0] - 2026-12-09
+
+### Added
+- Cửa sổ **VTC > Multi-Leg > Creature Setup**: chọn model, dò thử chân, đầu, đuôi rồi bấm Setup để tạo
+  gốc rỗng, gắn `SurfaceMotor`, `LegLocomotion`, `BodySegments`, điều khiển WASD, điền mọi tham chiếu,
+  tạo `BehaviourManager` nếu scene chưa có. Gộp thành một bước Undo. Mở thêm từ menu chuột phải của
+  `LegLocomotion`.
+- `CreatureKeyboardInput`: WASD theo hướng camera, C bật tắt leo tường, đầu nhìn theo camera. Nằm trong
+  assembly `vtcong.multileg.input`, chỉ biên dịch khi project có Input System.
+
+### Fixed
+- Sample Demo đọc phím được khi project chỉ bật Input System mới.
+- Sample Demo có lại trong package (`Samples~/Demo`), kèm model `ant_3` mà scene demo dùng.
+- `SurfaceProbe` bỏ qua collider của chính sinh vật cả khi sinh vật nằm dưới một Rigidbody.
+
+## [0.2.0] - 2026-12-09
+
+### Added
+- `LegLocomotion`: chân tự bước khi lệch quá ngưỡng, gần hết tầm với hoặc quá sát háng; dự đoán điểm
+  đặt theo vận tốc, giới hạn trong tầm với; luật hàng xóm không cho hai chân kề nhau cùng bước; tự đặt
+  lại chân khi đứng yên.
+- Thân nâng hạ và nghiêng theo mặt phẳng các chân đang chạm; `BodyLean` nhận góc nghiêng từ ngoài.
+- `StanceWidth` dãn điểm đặt chân sang hai bên so với bind pose.
+- IK 2 đốt và 3 đốt giải theo công thức, có vùng duỗi mềm ở cuối tầm với.
+- `SurfaceMotor`: di chuyển bám mặt bất kỳ, leo tường qua góc lõm và góc lồi; `SetFacing` /
+  `ClearFacing` khoá hướng thân để đi ngang, đi lùi.
+- `BodySegments`: chuỗi cổ-đầu nhìn theo một hướng có giới hạn góc, đuôi nhiều đốt kéo theo có độ trễ,
+  thân nghiêng vào trong khi ôm cua hoặc xoay người.
+- `LegRigDetector.Detect` dò chân theo tên từng bone; `DetectChains` dò theo bone gốc cho model đặt tên
+  tuỳ ý, tự tạo mũi chân từ mesh skin, chọn gối gập ở khớp 2 hoặc khớp 3.
+- `BodyRigDetector` dò chuỗi đầu và đuôi theo tên bone.
+- `LocomotionProfile` chứa thông số bước và thân.
+- `PlaceholderCreatureBuilder` dựng kiến và nhện bằng primitive.
+- Gizmo trong Scene view: bone, điểm nghỉ, điểm đặt chân, tia dò, mặt phẳng chân, tầm với.
+- Sample **Demo**: sân thử nhiều loại địa hình, ba kiểu khoá camera, nhận thêm một model có rig qua
+  trường `modelPrefab`.

@@ -1,0 +1,45 @@
+{
+  "name": "com.vtcong.multileg",
+  "version": "0.3.0",
+  "displayName": "VTC Multi-Leg Locomotion",
+  "description": "Procedural locomotion cho sinh vat nhieu chan (kien, nhen, bo, mech): IK 2 va 3 dot, chan tu buoc theo luat hang xom, than bam va nghieng theo dia hinh, motor di tren be mat bat ky (tuong, tran).",
+  "unity": "2022.3",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vtcong2299/VTC_MultiLeg.git"
+  },
+  "author": {
+    "name": "vtcong2299",
+    "url": "https://github.com/vtcong2299"
+  },
+  "keywords": [
+    "procedural",
+    "locomotion",
+    "ik",
+    "spider",
+    "legs",
+    "unity"
+  ],
+  "dependencies": {
+    "com.unity.modules.physics": "1.0.0"
+  },
+  "vtcongDependencies": [
+    {
+      "name": "com.vtcong.singleton",
+      "url": "https://github.com/vtcong2299/VTC_Singleton.git",
+      "assembly": "vtcong.singleton.runtime"
+    },
+    {
+      "name": "com.vtcong.custombehaviour",
+      "url": "https://github.com/vtcong2299/VTC_CustomBehavior.git",
+      "assembly": "vtcong.custombehaviour.runtime"
+    }
+  ],
+  "samples": [
+    {
+      "displayName": "Demo",
+      "description": "Kien va nhen dung bang primitive, dia hinh go ghe, doc, bac thang, da va tuong de leo, camera bam theo, ba kieu khoa camera, dieu khien ban phim.",
+      "path": "Samples~/Demo"
+    }
+  ]
+}

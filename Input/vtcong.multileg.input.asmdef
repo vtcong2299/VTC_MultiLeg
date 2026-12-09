@@ -1,0 +1,24 @@
+{
+    "name": "vtcong.multileg.input",
+    "rootNamespace": "Vtcong.MultiLeg",
+    "references": [
+        "vtcong.multileg.runtime",
+        "vtcong.custombehaviour.runtime",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "VTC_HAS_CUSTOMBEHAVIOUR",
+        "VTC_HAS_INPUTSYSTEM"
+    ],
+    "versionDefines": [
+        { "name": "com.vtcong.custombehaviour", "expression": "1.4.0", "define": "VTC_HAS_CUSTOMBEHAVIOUR" },
+        { "name": "com.unity.inputsystem", "expression": "1.0.0", "define": "VTC_HAS_INPUTSYSTEM" }
+    ],
+    "noEngineReferences": false
+}
