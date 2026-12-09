@@ -4,6 +4,15 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.6.1] - 2026-12-09
+
+### Fixed
+- Chân không bước khi model đặt cao hơn gốc di chuyển (điểm đứng của chân cách mặt đất xa): bản 0.6.0
+  luôn tưởng thân đang bay. Giờ package tự học độ cao lúc đứng trên đất và chỉ coi là bay khi thân cao
+  hơn mức đó 0.35 tầm với.
+- Chân co lên khi bay bị trễ lại phía sau hoặc phía trên thân khi rơi nhanh: chân treo giờ giữ theo toạ
+  độ của thân.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

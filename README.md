@@ -183,7 +183,7 @@ Trên `LegLocomotion`:
 | Thuộc tính | Ý nghĩa |
 |---|---|
 | `ClimbWalls` | Cho chân bám tường đứng. Có `SurfaceMotor` thì dùng chung cờ của motor. Với controller của game, chỉ chân bám; việc xoay thân lên tường do controller lo. |
-| `IsAirborne` | Thân đang bay: không chân nào có đất trong khoảng 0.35 tầm với dưới điểm đứng. Mọi chân co lên và bay theo thân. |
+| `IsAirborne` | Thân đang bay: mặt đất dưới các điểm đứng xa hơn độ cao lúc đứng (tự học) quá 0.35 tầm với. Mọi chân co lên và bay theo thân. |
 | `ForceAirborne` | Controller của game gán `!isGrounded` để báo bay chính xác hơn, ví dụ ngay lúc vừa bật nhảy. |
 
 ## Leo tường

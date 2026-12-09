@@ -29,7 +29,8 @@ namespace Vtcong.MultiLeg
         int[] order = Array.Empty<int>();
         SurfaceMotor motor;
         Vector3 lastFramePos, lastFrameForward, frameVelocity;
-        float yawRate;
+        float yawRate, groundBase;
+        bool hasGroundBase;
 
         const float MaxTurnLead = 40f;
         const float FoldRatio = 0.65f;
@@ -173,6 +174,7 @@ namespace Vtcong.MultiLeg
             lastFrameForward = f.forward;
             frameVelocity = Vector3.zero;
             yawRate = 0f;
+            hasGroundBase = false;
         }
 
         // đổi trọng số IK chung
@@ -195,6 +197,7 @@ namespace Vtcong.MultiLeg
                 leg.FootPosition = leg.desired;
                 leg.FootNormal = leg.desiredNormal;
                 leg.State = leg.hasGround ? LegState.Grounded : LegState.Airborne;
+                leg.hanging = false;
             }
         }
 
@@ -232,7 +235,7 @@ namespace Vtcong.MultiLeg
             var k = 1f - Mathf.Exp(-12f * dt);
             TrackFrame(f, up, dt, k);
             var leadTime = p.StepDuration * p.StepLead;
-            var grounded = false;
+            var depth = float.MaxValue;
             var turn = Quaternion.AngleAxis(Mathf.Clamp(yawRate * leadTime, -MaxTurnLead, MaxTurnLead), up);
             var center = f.position;
             for (var i = 0; i < legs.Length; i++)
@@ -249,11 +252,25 @@ namespace Vtcong.MultiLeg
                 var maxLead = leg.Reach * p.MaxLead;
                 if (shift.sqrMagnitude > maxLead * maxLead) shift = shift.normalized * maxLead;
                 Probe(leg, KeepInReach(leg, center + turn * (rest - center) + shift, up), up);
-                if (leg.hasGround && Vector3.Dot(rest - leg.desired, up) < leg.Reach * LiftHeight) grounded = true;
+                if (leg.hasGround) depth = Mathf.Min(depth, Vector3.Dot(rest - leg.desired, up));
             }
-            IsAirborne = ForceAirborne || !grounded;
+            IsAirborne = ForceAirborne || Lifted(depth, dt);
             IsMoving = moving;
             idleTime = moving ? 0f : idleTime + dt;
+        }
+
+        // thân đang bay khi mặt đất dưới các điểm đứng xa hơn hẳn độ cao quen thuộc lúc đứng; độ cao đó tự học khi chạm đất
+        bool Lifted(float depth, float dt)
+        {
+            if (depth == float.MaxValue) return true;
+            if (!hasGroundBase)
+            {
+                groundBase = depth;
+                hasGroundBase = true;
+            }
+            if (depth > groundBase + meanReach * LiftHeight) return true;
+            groundBase = depth < groundBase ? depth : Mathf.Lerp(groundBase, depth, 1f - Mathf.Exp(-2f * dt));
+            return false;
         }
 
         // đo vận tốc ngang và tốc độ quay quanh trục lên của khung, bỏ qua bước nhảy do dịch chuyển tức thời
@@ -413,6 +430,8 @@ namespace Vtcong.MultiLeg
                 {
                     leg.FootPosition = leg.desired;
                     leg.FootNormal = leg.desiredNormal;
+                    leg.hanging = false;
+                    if (leg.hasGround) leg.State = LegState.Grounded;
                     continue;
                 }
                 if (NeighborStepping(leg) && !critical) continue;
@@ -423,6 +442,7 @@ namespace Vtcong.MultiLeg
                     continue;
                 }
                 leg.State = LegState.Stepping;
+                leg.hanging = false;
                 leg.stepFrom = leg.FootPosition;
                 leg.stepT = 0f;
                 stepping++;
@@ -448,8 +468,13 @@ namespace Vtcong.MultiLeg
         void Hang(LegChain leg, Vector3 target, float dt)
         {
             var f = Frame;
-            var local = Vector3.Lerp(f.InverseTransformPoint(leg.FootPosition), f.InverseTransformPoint(target), 1f - Mathf.Exp(-12f * dt));
-            leg.FootPosition = f.TransformPoint(local);
+            if (!leg.hanging)
+            {
+                leg.hangLocal = f.InverseTransformPoint(leg.FootPosition);
+                leg.hanging = true;
+            }
+            leg.hangLocal = Vector3.Lerp(leg.hangLocal, f.InverseTransformPoint(target), 1f - Mathf.Exp(-12f * dt));
+            leg.FootPosition = f.TransformPoint(leg.hangLocal);
             leg.FootNormal = f.up;
         }
 

@@ -32,7 +32,8 @@ namespace Vtcong.MultiLeg
         Quaternion[] blendCache;
         internal Vector3 lastRest, restVelocity, desired, desiredNormal, stepFrom;
         internal float stepT, restSpan = 0.7f;
-        internal bool hasGround;
+        internal bool hasGround, hanging;
+        internal Vector3 hangLocal;
 
         public LegState State { get; internal set; }
         public Vector3 FootPosition { get; internal set; }
