@@ -4,6 +4,27 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.6.0] - 2026-12-09
+
+### Added
+- `LegLocomotion.StanceLength`: dãn điểm đứng của chân theo chiều trước sau, để các chân cùng bên không
+  chụm vào nhau khi chạy nhanh. Creature Setup tự tính giá trị này (ô Stance Length để 0).
+- `LegLocomotion.ClimbWalls`: bật tắt việc chân bám tường ngay trên player. Có `SurfaceMotor` thì đọc
+  và ghi `SurfaceMotor.ClimbWalls`. Creature Setup cho chọn Leo tường cả khi dùng controller có sẵn.
+- `LegLocomotion.IsAirborne` và `ForceAirborne`: khi thân bay lên (nhảy, rơi), mọi chân nhấc lên, co dưới
+  thân và bay theo thân. Lúc chạm đất, chân bước xuống ngay. Controller có sẵn hàm kiểm tra chạm đất thì
+  gán `ForceAirborne = !isGrounded`.
+
+### Changed
+- Khi chạy nhanh, nhịp bước tăng theo tốc độ, độ dài bước giữ nguyên.
+- Chân lệch đích xa vẫn tôn trọng luật hai chân kề nhau không bước cùng lúc. Chỉ chân sắp duỗi hết, bị
+  gập hoặc vừa chạm đất mới được bỏ qua luật này.
+
+### Fixed
+- Chạy nhanh hơn khoảng 20 lần tầm với chân mỗi giây bị coi là dịch chuyển tức thời: chân ngừng đón
+  trước, bị kéo duỗi thẳng và không đáp xuống.
+- Chân đang nhấc bị kéo lê theo thân khi chạy nhanh hoặc sau khi nhảy.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

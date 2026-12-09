@@ -50,6 +50,7 @@ namespace Vtcong.MultiLeg.Editor
         [SerializeField] bool fixFacing = true;
         [SerializeField] bool overwrite;
         [SerializeField, Range(0.5f, 2f)] float stanceWidth = 1f;
+        [SerializeField, Range(0f, 2f)] float stanceLength;
         [SerializeField] bool climbWalls;
         [SerializeField] bool addBody = true;
         [SerializeField] bool addKeyboard = true;
@@ -111,10 +112,10 @@ namespace Vtcong.MultiLeg.Editor
             EditorGUILayout.LabelField("Di chuyển", EditorStyles.boldLabel);
             moverMode = (MoverMode)EditorGUILayout.Popup("Ai di chuyển gốc", (int)moverMode, MoverLabels);
             var existing = UsesExisting(target ? FindMover(target.transform) : null);
+            climbWalls = EditorGUILayout.Toggle(new GUIContent("Leo tường", "Chân bám tường đứng; với controller có sẵn chỉ chân bám, thân do controller của game xoay"), climbWalls);
             using (new EditorGUI.DisabledScope(existing))
             {
                 createRoot = EditorGUILayout.Toggle(new GUIContent("Tạo gốc rỗng bọc model", "Chỉ khi dùng SurfaceMotor và model chưa có gốc"), createRoot);
-                climbWalls = EditorGUILayout.Toggle("Leo tường", climbWalls);
                 var inputType = Type.GetType(InputTypeName);
                 using (new EditorGUI.DisabledScope(inputType == null))
                     addKeyboard = EditorGUILayout.Toggle(inputType == null ? "Điều khiển WASD (cần Input System)" : "Điều khiển WASD", addKeyboard);
@@ -125,6 +126,7 @@ namespace Vtcong.MultiLeg.Editor
             EditorGUILayout.LabelField("Chân và thân", EditorStyles.boldLabel);
             poseMode = (PoseMode)EditorGUILayout.Popup("Tư thế gốc của chân", (int)poseMode, PoseLabels);
             stanceWidth = EditorGUILayout.Slider(new GUIContent("Stance Width", "> 1 khi chân trong bind pose khép sát thân"), stanceWidth, 0.5f, 2f);
+            stanceLength = EditorGUILayout.Slider(new GUIContent("Stance Length", "Dãn chân theo chiều trước sau; 0 = tự tính để các chân cùng bên không chụm khi chạy nhanh"), stanceLength, 0f, 2f);
             fixFacing = EditorGUILayout.Toggle(new GUIContent("Tự xoay model quay ngược", "Đầu nằm phía -Z của gốc thì xoay phần model chứa đầu 180°"), fixFacing);
             addBody = EditorGUILayout.Toggle(new GUIContent("Body Segments", "Đầu nhìn theo hướng, đuôi kéo theo, thân nghiêng khi cua"), addBody);
             using (new EditorGUILayout.HorizontalScope())
@@ -392,6 +394,8 @@ namespace Vtcong.MultiLeg.Editor
             {
                 locomotion.Configure(root, legs.ToArray(), overwrite ? null : locomotion.Body, useProfile, pose);
                 locomotion.StanceWidth = stanceWidth;
+                locomotion.StanceLength = stanceLength > 0f ? stanceLength : AutoStanceLength(root);
+                locomotion.ClimbWalls = climbWalls;
             }
             else
             {
@@ -498,6 +502,23 @@ namespace Vtcong.MultiLeg.Editor
                 }
             }
             return half;
+        }
+
+        // độ dãn trước sau để hai chân kề nhau cùng bên cách nhau ít nhất nửa tầm với
+        float AutoStanceLength(Transform root)
+        {
+            var minGap = float.MaxValue;
+            for (var i = 0; i < legs.Count; i++)
+            for (var j = i + 1; j < legs.Count; j++)
+            {
+                var a = root.InverseTransformPoint(legs[i].tip.position);
+                var b = root.InverseTransformPoint(legs[j].tip.position);
+                if (Mathf.Sign(a.x) == Mathf.Sign(b.x)) minGap = Mathf.Min(minGap, Mathf.Abs(a.z - b.z));
+            }
+            if (minGap == float.MaxValue || minGap < 1e-4f) return 1f;
+            var length = Mathf.Clamp(AverageReach() * 0.5f / minGap, 1f, 1.8f);
+            if (length > 1.01f) notes.Add($"Chân cùng bên đứng sát nhau: đặt Stance Length = {length:F2} để không chụm khi chạy nhanh.");
+            return length;
         }
 
         // tầm với trung bình của các chân vừa dò

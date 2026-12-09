@@ -171,7 +171,20 @@ Các thông số trong `LocomotionProfile` quyết định độ thưa của bư
 - Khi xoay tại chỗ, đích bước được xoay trước quanh tâm thân nên chân giữ dang rộng, không gập vào bụng.
 - Đích bước chỉ được nhận khi từ háng nhìn thẳng tới chân không vướng gì, nên chân không xuyên qua tường
   ở hành lang hẹp hoặc góc phòng.
-- Chân bị kéo căng hoặc lệch đích quá xa thì bước ngay, bỏ qua giới hạn số chân bước cùng lúc.
+- Chân lệch đích quá xa thì bước ngay, bỏ qua giới hạn số chân bước cùng lúc. Chân sắp duỗi hết, bị
+  gập hoặc vừa chạm đất thì bỏ qua cả luật hai chân kề nhau không bước cùng lúc.
+- Chạy nhanh thì nhịp bước tăng, độ dài bước giữ nguyên. Giới hạn hợp lý khoảng 15 lần tầm với chân mỗi
+  giây; nhanh hơn thì chân sau bị kéo duỗi một phần thời gian.
+- Các chân cùng bên chụm vào nhau khi chạy nhanh: tăng `LegLocomotion.StanceLength` (1.3 đến 1.6) để dãn
+  điểm đứng theo chiều trước sau. Creature Setup tự tính khi ô Stance Length để 0.
+
+Trên `LegLocomotion`:
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `ClimbWalls` | Cho chân bám tường đứng. Có `SurfaceMotor` thì dùng chung cờ của motor. Với controller của game, chỉ chân bám; việc xoay thân lên tường do controller lo. |
+| `IsAirborne` | Thân đang bay: không chân nào có đất trong khoảng 0.35 tầm với dưới điểm đứng. Mọi chân co lên và bay theo thân. |
+| `ForceAirborne` | Controller của game gán `!isGrounded` để báo bay chính xác hơn, ví dụ ngay lúc vừa bật nhảy. |
 
 ## Leo tường
 

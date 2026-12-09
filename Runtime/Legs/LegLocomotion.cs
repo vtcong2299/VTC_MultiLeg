@@ -16,6 +16,9 @@ namespace Vtcong.MultiLeg
         [SerializeField, Range(0f, 1f)] float ikWeight = 1f;
         [SerializeField] LegGizmos gizmos = LegGizmos.All;
         [SerializeField, Range(0.5f, 2f), Tooltip("Dãn chân sang hai bên so với bind pose, áp dụng khi Initialize")] float stanceWidth = 1f;
+        [SerializeField, Range(0.5f, 2f), Tooltip("Dãn chân theo chiều trước sau quanh giữa thân, > 1 khi các chân cùng bên đứng sát nhau; áp dụng khi Initialize")]
+        float stanceLength = 1f;
+        [SerializeField, Tooltip("Cho chân bám tường đứng và mép lồi. Có SurfaceMotor thì theo SurfaceMotor.ClimbWalls")] bool climbWalls;
 
         Vector3 bodyBindPos;
         Transform capturedBody;
@@ -31,6 +34,8 @@ namespace Vtcong.MultiLeg
         const float MaxTurnLead = 40f;
         const float FoldRatio = 0.65f;
         const float UrgentError = 0.6f;
+        const float LiftHeight = 0.35f;
+        const float Cadence = 0.8f;
 
         public LegChain[] Legs => legs;
         public Transform Frame => frame ? frame : transform;
@@ -42,12 +47,24 @@ namespace Vtcong.MultiLeg
         public LegGizmos Gizmos => gizmos;
         public bool Procedural { get => procedural; set => procedural = value; }
         public float StanceWidth { get => stanceWidth; set => stanceWidth = Mathf.Clamp(value, 0.5f, 2f); }
+        public float StanceLength { get => stanceLength; set => stanceLength = Mathf.Clamp(value, 0.5f, 2f); }
         public bool IsInitialized { get; private set; }
         public bool IsMoving { get; private set; }
         public int SteppingCount { get; private set; }
         public float BodyHeightOffset => bodyHeight;
         public Vector2 BodyLean { get; set; }
-        bool Climbing => motor && motor.ClimbWalls;
+        public bool IsAirborne { get; private set; }
+        public bool ForceAirborne { get; set; }
+        public bool ClimbWalls
+        {
+            get => Climbing;
+            set
+            {
+                climbWalls = value;
+                if (motor) motor.ClimbWalls = value;
+            }
+        }
+        bool Climbing => motor ? motor.ClimbWalls : climbWalls;
 
         #region Lifecycle
 
@@ -102,6 +119,7 @@ namespace Vtcong.MultiLeg
                 bodyBindPos = body.localPosition;
                 bodyBindRot = body.localRotation;
             }
+            StretchStance(f, valid);
             meanReach = 0f;
             for (var i = 0; i < legs.Length; i++)
             {
@@ -118,6 +136,33 @@ namespace Vtcong.MultiLeg
             BuildNeighbors();
             ResetFrameMotion();
             IsInitialized = true;
+        }
+
+        // dãn điểm nghỉ theo chiều trước sau quanh tâm các háng; quá tầm với thì thu bớt độ dang ngang thay vì bớt trước sau
+        void StretchStance(Transform f, int valid)
+        {
+            if (Mathf.Approximately(stanceLength, 1f)) return;
+            var center = 0f;
+            for (var i = 0; i < legs.Length; i++)
+                if (legs[i] != null && legs[i].IsInitialized) center += f.InverseTransformPoint(legs[i].upper.position).z / valid;
+            for (var i = 0; i < legs.Length; i++)
+            {
+                var leg = legs[i];
+                if (leg == null || !leg.IsInitialized || leg.overrideRest) continue;
+                var hip = f.InverseTransformPoint(leg.upper.position);
+                var local = leg.restLocal;
+                local.z = center + (local.z - center) * stanceLength;
+                var d = local - hip;
+                var limit = leg.Reach * 0.82f;
+                var flat2 = limit * limit - d.y * d.y;
+                if (d.x * d.x + d.z * d.z > flat2 && flat2 > 0f)
+                {
+                    d.z = Mathf.Clamp(d.z, -Mathf.Sqrt(flat2 * 0.85f), Mathf.Sqrt(flat2 * 0.85f));
+                    d.x = Mathf.Sign(d.x) * Mathf.Sqrt(flat2 - d.z * d.z);
+                }
+                leg.restLocal = hip + d;
+                leg.lastRest = f.TransformPoint(leg.restLocal);
+            }
         }
 
         // xoá vận tốc và tốc độ quay đã đo của khung, dùng khi khởi tạo hoặc dịch chuyển tức thời
@@ -187,6 +232,7 @@ namespace Vtcong.MultiLeg
             var k = 1f - Mathf.Exp(-12f * dt);
             TrackFrame(f, up, dt, k);
             var leadTime = p.StepDuration * p.StepLead;
+            var grounded = false;
             var turn = Quaternion.AngleAxis(Mathf.Clamp(yawRate * leadTime, -MaxTurnLead, MaxTurnLead), up);
             var center = f.position;
             for (var i = 0; i < legs.Length; i++)
@@ -194,16 +240,18 @@ namespace Vtcong.MultiLeg
                 var leg = legs[i];
                 if (leg == null || !leg.IsInitialized) continue;
                 var rest = f.TransformPoint(leg.restLocal);
-                var velocity = (rest - leg.lastRest) / dt;
+                var delta = rest - leg.lastRest;
                 leg.lastRest = rest;
-                if (velocity.sqrMagnitude > leg.Reach * leg.Reach * 400f) velocity = Vector3.zero;
+                var velocity = delta.sqrMagnitude > leg.Reach * leg.Reach * 4f ? Vector3.zero : delta / dt;
                 leg.restVelocity = Vector3.Lerp(leg.restVelocity, velocity, k);
                 if (leg.restVelocity.sqrMagnitude > leg.Reach * leg.Reach * 0.0025f) moving = true;
                 var shift = frameVelocity * leadTime;
                 var maxLead = leg.Reach * p.MaxLead;
                 if (shift.sqrMagnitude > maxLead * maxLead) shift = shift.normalized * maxLead;
                 Probe(leg, KeepInReach(leg, center + turn * (rest - center) + shift, up), up);
+                if (leg.hasGround && Vector3.Dot(rest - leg.desired, up) < leg.Reach * LiftHeight) grounded = true;
             }
+            IsAirborne = ForceAirborne || !grounded;
             IsMoving = moving;
             idleTime = moving ? 0f : idleTime + dt;
         }
@@ -213,19 +261,20 @@ namespace Vtcong.MultiLeg
         {
             var pos = f.position;
             var forward = f.forward;
-            var velocity = Vector3.ProjectOnPlane((pos - lastFramePos) / dt, up);
-            if (velocity.sqrMagnitude > meanReach * meanReach * 400f) velocity = Vector3.zero;
-            frameVelocity = Vector3.Lerp(frameVelocity, velocity, k);
-            yawRate = Mathf.Lerp(yawRate, Vector3.SignedAngle(lastFrameForward, forward, up) / dt, k);
+            var delta = Vector3.ProjectOnPlane(pos - lastFramePos, up);
+            var angle = Vector3.SignedAngle(lastFrameForward, forward, up);
+            var jump = delta.sqrMagnitude > meanReach * meanReach * 4f || Mathf.Abs(angle) > 90f;
+            frameVelocity = Vector3.Lerp(frameVelocity, jump ? Vector3.zero : delta / dt, k);
+            yawRate = Mathf.Lerp(yawRate, jump ? 0f : angle / dt, k);
             lastFramePos = pos;
             lastFrameForward = forward;
         }
 
         // kéo điểm dự đoán về trong tầm với của gốc chân theo phương ngang, tránh đặt chân quá xa khi xoay gắt
-        static Vector3 KeepInReach(LegChain leg, Vector3 point, Vector3 up)
+        static Vector3 KeepInReach(LegChain leg, Vector3 point, Vector3 up, float ratio = 0.88f)
         {
             var root = leg.upper.position;
-            var limit = leg.Reach * 0.88f;
+            var limit = leg.Reach * ratio;
             var offset = point - root;
             if (offset.sqrMagnitude <= limit * limit) return point;
             var vertical = Vector3.Dot(offset, up);
@@ -312,6 +361,11 @@ namespace Vtcong.MultiLeg
         void ScheduleSteps(float dt)
         {
             var p = Profile;
+            if (IsAirborne)
+            {
+                HangLegs(dt);
+                return;
+            }
             var maxStepping = Mathf.Max(1, Mathf.RoundToInt(legs.Length * p.MaxSteppingRatio));
             var stepping = 0;
             var count = 0;
@@ -322,11 +376,7 @@ namespace Vtcong.MultiLeg
                 if (leg.State == LegState.Stepping) stepping++;
                 else
                 {
-                    if (leg.State == LegState.Airborne)
-                    {
-                        leg.FootPosition = Vector3.Lerp(leg.FootPosition, leg.desired, 1f - Mathf.Exp(-10f * dt));
-                        leg.FootNormal = leg.desiredNormal;
-                    }
+                    if (leg.State == LegState.Airborne) Hang(leg, leg.desired, dt);
                     order[count++] = i;
                 }
             }
@@ -353,7 +403,8 @@ namespace Vtcong.MultiLeg
                 var span = (leg.FootPosition - leg.upper.position).sqrMagnitude / (leg.Reach * leg.Reach);
                 var minSpan = MinSpan(leg);
                 var outOfRange = (span > 0.88f || span < minSpan * minSpan) && error > leg.Reach * 0.05f;
-                var urgent = outOfRange || error > leg.Reach * UrgentError;
+                var critical = leg.State == LegState.Airborne || outOfRange;
+                var urgent = critical || error > leg.Reach * UrgentError;
                 if (stepping >= maxStepping && !urgent) continue;
                 var need = leg.State == LegState.Airborne ? leg.hasGround
                     : !leg.hasGround || outOfRange || error > leg.Reach * p.StepThreshold || (settle && error > leg.Reach * p.IdleSettleThreshold);
@@ -364,7 +415,7 @@ namespace Vtcong.MultiLeg
                     leg.FootNormal = leg.desiredNormal;
                     continue;
                 }
-                if (NeighborStepping(leg) && !urgent) continue;
+                if (NeighborStepping(leg) && !critical) continue;
                 if (settle && stepping > 0) break;
                 if (!leg.hasGround)
                 {
@@ -379,6 +430,29 @@ namespace Vtcong.MultiLeg
             SteppingCount = stepping;
         }
 
+        // thân đang bay: mọi chân nhấc lên, co về dưới điểm nghỉ và đi theo thân
+        void HangLegs(float dt)
+        {
+            var f = Frame;
+            for (var i = 0; i < legs.Length; i++)
+            {
+                var leg = legs[i];
+                if (leg == null || !leg.IsInitialized) continue;
+                leg.State = LegState.Airborne;
+                Hang(leg, Vector3.Lerp(f.TransformPoint(leg.restLocal), leg.upper.position, 0.3f), dt);
+            }
+            SteppingCount = 0;
+        }
+
+        // kéo bàn chân đang nhấc về đích trong toạ độ của khung, để chân bám theo thân khi chạy nhanh
+        void Hang(LegChain leg, Vector3 target, float dt)
+        {
+            var f = Frame;
+            var local = Vector3.Lerp(f.InverseTransformPoint(leg.FootPosition), f.InverseTransformPoint(target), 1f - Mathf.Exp(-12f * dt));
+            leg.FootPosition = f.TransformPoint(local);
+            leg.FootNormal = f.up;
+        }
+
         // di chuyển chân đang bước theo cung về điểm mong muốn
         void AdvanceSteps(float dt)
         {
@@ -388,8 +462,9 @@ namespace Vtcong.MultiLeg
             {
                 var leg = legs[i];
                 if (leg == null || !leg.IsInitialized || leg.State != LegState.Stepping) continue;
-                var speedUp = 1f + leg.restVelocity.magnitude / Mathf.Max(0.01f, leg.Reach) * 0.25f;
-                leg.stepT = Mathf.Min(1f, leg.stepT + dt * speedUp / p.StepDuration);
+                var speed = leg.restVelocity.magnitude / Mathf.Max(0.01f, leg.Reach);
+                var rate = Mathf.Max((1f + speed * 0.25f) / p.StepDuration, speed / Mathf.Max(0.05f, p.StepThreshold * Cadence));
+                leg.stepT = Mathf.Min(1f, leg.stepT + dt * rate);
                 var t = leg.stepT;
                 var s = t * t * (3f - 2f * t);
                 var lift = Mathf.Sin(t * Mathf.PI) * leg.Reach * p.StepHeight;
