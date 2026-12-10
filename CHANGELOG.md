@@ -4,6 +4,17 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.7.1] - 2026-12-10
+
+### Fixed
+- Sinh ra lơ lửng trên terrain (ví dụ cao hơn mặt đất 0.5 m) làm chân trước và chân giữa co sát thân. `Ground Model` giờ đo khe hở từ đáy collider của gốc (`CharacterController`, `CapsuleCollider`, `SphereCollider`, `BoxCollider`), không raycast xuống đất lúc `Initialize`, nên độ cao lúc sinh không còn ảnh hưởng.
+- Độ hụt mép (`EdgeDrop`) tính từ đáy collider thay vì tâm gốc.
+- Chạy nhanh trên terrain gồ ghề, chân bị duỗi quá tầm (ở tốc độ 8: 9.6% -> 5.2% thời gian, bằng mức trên đất phẳng):
+  - Điểm đặt chân chỉ nhận trong 0.9 tầm với, trước đây tới 1.0.
+  - Xuống dốc, khi điểm đặt bị loại vì hụt mép, thử lại phía trong không giới hạn độ hụt trước khi dùng các tia leo tường.
+  - Các tia leo tường kiểm tra tầm với trước khi nhận điểm đặt.
+- Ở tốc độ cao, chân nhấc khỏi đất nhanh hơn ở đầu mỗi bước.
+
 ## [0.7.0] - 2026-12-09
 
 ### Changed

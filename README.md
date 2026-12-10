@@ -197,7 +197,7 @@ Trên `LegLocomotion`:
 | `ClimbWalls` | Cho chân bám tường đứng. Có `SurfaceMotor` thì dùng chung cờ của motor. Với controller của game, chỉ chân bám; việc xoay thân lên tường do controller lo. |
 | `IsAirborne` | Thân đang bay: mặt đất dưới các điểm đứng xa hơn độ cao lúc đứng (tự học) quá 0.35 tầm với. Mọi chân co lên và bay theo thân. |
 | `ForceAirborne` | Controller của game gán `!isGrounded` để báo bay chính xác hơn, ví dụ ngay lúc vừa bật nhảy. |
-| `Ground Model` | Bật (mặc định): mũi chân trong bind pose lơ lửng trên mặt đất dưới gốc thì hạ thân xuống cho chân chạm đất khi `Initialize`. |
+| `Ground Model` | Bật (mặc định): mũi chân trong bind pose lơ lửng trên đáy collider của gốc thì hạ thân xuống cho chân chạm đất khi `Initialize`. Không phụ thuộc độ cao lúc sinh ra. |
 | `StanceLength` | Dãn điểm đứng theo chiều trước sau, giữ độ dang ngang. Các chân cùng bên còn được giữ cách nhau ít nhất 0.2 tầm với khi bước. |
 
 ## Leo tường

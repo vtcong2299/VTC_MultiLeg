@@ -31,7 +31,7 @@ namespace Vtcong.MultiLeg
         int[] order = Array.Empty<int>();
         SurfaceMotor motor;
         Vector3 lastFramePos, lastFrameForward, frameVelocity;
-        float yawRate, groundBase, groundOffset;
+        float yawRate, groundBase, groundOffset, bottomOffset;
         bool hasGroundBase;
 
         const float MaxTurnLead = 40f;
@@ -40,6 +40,7 @@ namespace Vtcong.MultiLeg
         const float LiftHeight = 0.35f;
         const float Cadence = 0.8f;
         const float MinFootGap = 0.2f;
+        const float MaxPlaceSpan = 0.9f;
 
         public LegChain[] Legs => legs;
         public Transform Frame => frame ? frame : transform;
@@ -126,6 +127,7 @@ namespace Vtcong.MultiLeg
             meanReach = 0f;
             for (var i = 0; i < legs.Length; i++)
                 if (legs[i] != null && legs[i].IsInitialized) meanReach += legs[i].Reach / valid;
+            bottomOffset = Vector3.Dot(f.position - FrameBottom(f), f.up);
             StretchStance(f, valid);
             GroundModel(f, valid);
             for (var i = 0; i < legs.Length; i++)
@@ -153,9 +155,7 @@ namespace Vtcong.MultiLeg
             var mean = Vector3.zero;
             for (var i = 0; i < legs.Length; i++)
                 if (legs[i] != null && legs[i].IsInitialized) mean += f.TransformPoint(legs[i].restLocal) / valid;
-            var ground = f.position;
-            if (SurfaceProbe.Cast(f.position + up * meanReach, -up, meanReach * 3f, Profile.GroundMask, f, out var hit)) ground = hit.point;
-            var lift = Mathf.Min(Vector3.Dot(mean - ground, up), meanReach * 0.8f);
+            var lift = Mathf.Min(Vector3.Dot(mean - FrameBottom(f), up), meanReach * 0.8f);
             if (lift < meanReach * 0.05f) return;
             groundOffset = lift;
             for (var i = 0; i < legs.Length; i++)
@@ -165,6 +165,24 @@ namespace Vtcong.MultiLeg
                 leg.lastRest = f.TransformPoint(leg.restLocal) - up * lift;
                 leg.restLocal = f.InverseTransformPoint(leg.lastRest);
             }
+        }
+
+        // mặt đất mà khung đứng lên: đáy collider của khung nếu có, không thì gốc khung; không bắn tia để khỏi sai khi sinh ra lơ lửng
+        static Vector3 FrameBottom(Transform f)
+        {
+            var up = f.up;
+            if (f.TryGetComponent(out CharacterController cc))
+                return f.TransformPoint(cc.center) - up * (cc.height * 0.5f * f.lossyScale.y);
+            if (f.TryGetComponent(out CapsuleCollider cap) && !cap.isTrigger)
+            {
+                var half = cap.direction == 1 ? cap.height * 0.5f : cap.radius;
+                return f.TransformPoint(cap.center) - up * (half * f.lossyScale.y);
+            }
+            if (f.TryGetComponent(out SphereCollider sphere) && !sphere.isTrigger)
+                return f.TransformPoint(sphere.center) - up * (sphere.radius * f.lossyScale.y);
+            if (f.TryGetComponent(out BoxCollider box) && !box.isTrigger)
+                return f.TransformPoint(box.center) - up * (box.size.y * 0.5f * f.lossyScale.y);
+            return f.position;
         }
 
         // giữ khoảng cách trước sau tối thiểu với chân kề cùng bên, để các chân không chụm vào nhau
@@ -354,22 +372,18 @@ namespace Vtcong.MultiLeg
         void Probe(LegChain leg, Vector3 point, Vector3 up)
         {
             var p = Profile;
-            var self = Frame;
             if (FootHit(leg, point, up, out var hit))
             {
                 if (Drop(hit.point, up) > leg.Reach * p.EdgeDrop && InwardHit(leg, point, up, out var near)) hit = near;
                 SetDesired(leg, hit);
                 return;
             }
-            if (InwardHit(leg, point, up, out hit))
+            if (InwardHit(leg, point, up, out hit) || InwardHit(leg, point, up, out hit, false))
             {
                 SetDesired(leg, hit);
                 return;
             }
-            var hip = leg.upper.position;
-            if (Climbing && (SurfaceProbe.Cast(hip, point - hip, leg.Reach * 1.1f, p.GroundMask, self, out hit) ||
-                             SurfaceProbe.Cast(point, self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit) ||
-                             SurfaceProbe.Cast(point - up * (leg.Reach * 0.5f), self.position - point, Vector3.Distance(point, self.position), p.GroundMask, self, out hit)))
+            if (Climbing && ClimbHit(leg, point, up, out hit))
             {
                 SetDesired(leg, hit);
                 return;
@@ -377,6 +391,20 @@ namespace Vtcong.MultiLeg
             leg.desired = point - up * (leg.Reach * 0.15f);
             leg.desiredNormal = up;
             leg.hasGround = false;
+        }
+
+        // đang leo: bám tường trước mặt hoặc mặt bên kia mép lồi, chỉ nhận chỗ trong tầm với
+        bool ClimbHit(LegChain leg, Vector3 point, Vector3 up, out RaycastHit hit)
+        {
+            var p = Profile;
+            var self = Frame;
+            var hip = leg.upper.position;
+            var limit = leg.Reach * MaxPlaceSpan;
+            var toBody = self.position - point;
+            if (SurfaceProbe.Cast(hip, point - hip, leg.Reach * 1.1f, p.GroundMask, self, out hit) && (hit.point - hip).sqrMagnitude <= limit * limit) return true;
+            if (SurfaceProbe.Cast(point, toBody, toBody.magnitude, p.GroundMask, self, out hit) && (hit.point - hip).sqrMagnitude <= limit * limit) return true;
+            var below = point - up * (leg.Reach * 0.5f);
+            return SurfaceProbe.Cast(below, toBody, toBody.magnitude, p.GroundMask, self, out hit) && (hit.point - hip).sqrMagnitude <= limit * limit;
         }
 
         // tia thẳng xuống tại điểm dự đoán, chỉ nhận mặt chân đặt được
@@ -388,13 +416,13 @@ namespace Vtcong.MultiLeg
         }
 
         // kéo dần điểm dự đoán về phía háng, lấy mặt đầu tiên đặt được và không thấp hơn hẳn mặt đang đứng
-        bool InwardHit(LegChain leg, Vector3 point, Vector3 up, out RaycastHit hit)
+        bool InwardHit(LegChain leg, Vector3 point, Vector3 up, out RaycastHit hit, bool limitDrop = true)
         {
             var hip = leg.upper.position;
             var anchor = hip - up * Vector3.Dot(hip - point, up);
             var limit = leg.Reach * Profile.EdgeDrop;
             for (var i = 1; i <= 3; i++)
-                if (FootHit(leg, Vector3.Lerp(point, anchor, i * 0.2f), up, out hit) && Drop(hit.point, up) <= limit) return true;
+                if (FootHit(leg, Vector3.Lerp(point, anchor, i * 0.2f), up, out hit) && (!limitDrop || Drop(hit.point, up) <= limit)) return true;
             hit = default;
             return false;
         }
@@ -404,14 +432,14 @@ namespace Vtcong.MultiLeg
         {
             if (!Climbing && Vector3.Angle(hit.normal, up) > Profile.MaxFootSlope) return false;
             var hip = leg.upper.position;
-            if ((hit.point - hip).sqrMagnitude > leg.Reach * leg.Reach) return false;
+            if ((hit.point - hip).sqrMagnitude > leg.Reach * leg.Reach * MaxPlaceSpan * MaxPlaceSpan) return false;
             var height = Mathf.Max(Vector3.Dot(hip - hit.point, up), leg.Reach * 0.2f);
             var over = hit.point + up * height - hip;
             return !SurfaceProbe.Cast(hip, over, over.magnitude, Profile.GroundMask, Frame, out _);
         }
 
         // độ sâu của điểm so với mặt phẳng khung đang đứng
-        float Drop(Vector3 point, Vector3 up) => Vector3.Dot(Frame.position - point, up);
+        float Drop(Vector3 point, Vector3 up) => Vector3.Dot(Frame.position - point, up) - bottomOffset;
 
         // ghi điểm đặt chân mong muốn từ kết quả dò
         static void SetDesired(LegChain leg, RaycastHit hit)
@@ -538,7 +566,7 @@ namespace Vtcong.MultiLeg
                 if (idleTime >= p.IdleSettleDelay) rate *= p.IdleSettleSpeed;
                 leg.stepT = Mathf.Min(1f, leg.stepT + dt * rate);
                 var t = leg.stepT;
-                var s = t * t * (3f - 2f * t);
+                var s = Mathf.Lerp(t * t * (3f - 2f * t), t * (2f - t), Mathf.Clamp01(speed / 6f));
                 var lift = Mathf.Sin(t * Mathf.PI) * leg.Reach * p.StepHeight;
                 leg.FootPosition = Vector3.Lerp(leg.stepFrom, leg.desired, s) + up * lift;
                 leg.FootNormal = Vector3.Slerp(leg.FootNormal, leg.desiredNormal, s);
