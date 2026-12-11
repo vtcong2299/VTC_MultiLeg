@@ -714,11 +714,11 @@ namespace Vtcong.MultiLeg
             return StepError(leg) + (span > MaxSpan(leg) || span < minSpan * minSpan ? leg.Reach * 10f : 0f);
         }
 
-        // bình phương độ duỗi (theo tầm với) coi là quá tầm; chân 1 khớp không co duỗi được nên nới rộng
-        static float MaxSpan(LegChain leg) => leg.SingleJoint ? 1.69f : 0.88f;
+        // bình phương độ duỗi (theo tầm với) coi là quá tầm; chân 1 khớp không co duỗi được nên nới rộng, chân đứng gần thẳng thì không thấp hơn tư thế đứng
+        static float MaxSpan(LegChain leg) => leg.SingleJoint ? 1.69f : Mathf.Max(0.88f, (leg.restSpan + 0.05f) * (leg.restSpan + 0.05f));
 
-        // xa nhất từ háng tới điểm đặt chân được nhận; chân 1 khớp chỉ chĩa về điểm đặt nên nhận xa hơn tầm với
-        static float PlaceSpan(LegChain leg) => leg.Reach * (leg.SingleJoint ? 1.3f : MaxPlaceSpan);
+        // xa nhất từ háng tới điểm đặt chân được nhận; chân 1 khớp chỉ chĩa về điểm đặt nên nhận xa hơn tầm với; luôn nhận được tư thế đứng
+        static float PlaceSpan(LegChain leg) => leg.Reach * (leg.SingleJoint ? 1.3f : Mathf.Max(MaxPlaceSpan, leg.restSpan + 0.05f));
 
         // khoảng cách tối thiểu từ háng tới bàn chân (theo tầm với) trước khi coi là gập sát thân
         static float MinSpan(LegChain leg) => Mathf.Max(0.3f, leg.MinReach * 1.15f / leg.Reach, leg.restSpan * FoldRatio);

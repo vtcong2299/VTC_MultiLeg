@@ -29,8 +29,13 @@ Hoặc trong project đã có VTC Orther: **VTC ▸ Add Package ▸ Multi-Leg Lo
    đốt (`Leg_L1_Femur`...). Kiến, nhện có gối nhô cao thì tắt *Khớp đầu là háng*.
 3. Chọn *Ai di chuyển gốc*. Mặc định tự nhận: object (hoặc cha) có `Rigidbody`, `CharacterController`
    hoặc `NavMeshAgent` thì dùng controller có sẵn của game.
-4. Bấm **Dò thử**: liệt kê từng chân, số đốt IK, đầu, đuôi, tốc độ tối đa gợi ý, cách di chuyển, lỗi.
-5. Bấm **Setup**. Ctrl+Z hoàn tác cả bước (trừ khi sửa prefab asset và đổi Read/Write của model).
+4. Bấm **Dò thử**: đánh giá kiểu xương (số chân theo số khớp, có háng, Humanoid Avatar, số đốt thân),
+   đoán loài và cách loài đó di chuyển (nhịp bước, thân theo vệt, tốc độ gợi ý), rồi liệt kê từng chân,
+   đầu, đuôi, lỗi.
+5. Bấm **Setup** (dùng loài ở ô *Loài*, mặc định Auto là loài vừa đoán), hoặc bấm một nút trong
+   **Setup nhanh theo loài**: kiến, nhện, 4 chân, robot 2 chân, người (Humanoid), rết, sâu.
+   Nút loài đặt luôn cách dò, Stance, leo tường, nhịp bước, `SegmentTrail` và tạo
+   `LocomotionProfile_<loài>.asset` cạnh model nếu chưa có profile. Ctrl+Z hoàn tác cả bước (trừ khi sửa prefab asset và đổi Read/Write của model).
 
 | | Sinh vật đứng riêng (SurfaceMotor) | Player có controller sẵn |
 |---|---|---|
@@ -201,6 +206,24 @@ Trên `LegLocomotion`:
 | `Ground Model` | Bật (mặc định): mũi chân trong bind pose lơ lửng trên đáy collider của gốc thì hạ thân xuống cho chân chạm đất khi `Initialize`. Không phụ thuộc độ cao lúc sinh ra. |
 | `StanceLength` | Dãn điểm đứng theo chiều trước sau, giữ độ dang ngang. Các chân cùng bên còn được giữ cách nhau ít nhất 0.2 tầm với khi bước. |
 
+## Loài và preset
+
+`CreatureClassifier.Classify(legs, humanoid, segments)` đoán loài, `CreatureClassifier.Preset(kind)` trả
+cách setup, `LocomotionProfile.ApplyPreset(kind)` hoặc `LocomotionProfile.Create(kind)` đặt thông số bước:
+
+| Loài | Nhận khi | Di chuyển |
+|---|---|---|
+| `Insect` | 5-6 chân | Tripod (`Alternate`), leo tường |
+| `Spider` | 7-8 chân | `Wave`, bước dài, leo tường |
+| `Quadruped` | 3-4 chân | Trot (`Alternate`), không leo |
+| `Biped` | 2 chân, không Avatar | Hai chân luân phiên |
+| `Humanoid` | Humanoid Avatar | Chỉ đặt chân, Animator lo dáng đi |
+| `Centipede` | Trên 8 chân | `SegmentTrail` uốn `Lateral`, chân `Wave`, điểm đứng theo đốt |
+| `Larva` | Không chân (từ 3 đốt) hoặc phần lớn chân 1 khớp | `SegmentTrail` co giãn `Squash`, chân mấu theo đốt |
+
+Đốt thân được dò bằng `BodyRigDetector.DetectSegments` theo tên `Seg_1`, `Segment2`, `Body_3`...
+(không có thì lấy chuỗi đuôi). `PlaceholderCreatureBuilder.BuildSegmented` dựng sâu, rết bằng primitive.
+
 ## Nhịp bước
 
 `LocomotionProfile.Gait` chọn cách các chân thay nhau bước:
@@ -223,7 +246,9 @@ Trên `LegLocomotion`:
   điểm đặt chân. `LegRigDetector.DetectChains` nhận chuỗi 2 khớp.
 - `SegmentTrail`: các đốt thân đi theo vệt mà điểm dẫn đầu (`head`, mặc định gốc) đã qua, giữ khoảng
   cách và độ cao gốc của từng đốt, kèm sóng co duỗi khi đang bò:
-  - `waveMode = Vertical`: gù lên chạy từ đuôi ra đầu (sâu đo, sâu bướm).
+  - `waveMode = Squash` (mặc định): đốt dồn lại thì phình ra, giãn ra thì thon lại, sóng chạy từ đuôi
+    lên đầu (ấu trùng, sâu bướm). Chỉ đổi cỡ đốt khi các đốt không lồng nhau trong cây transform.
+  - `waveMode = Vertical`: gù lên chạy từ đuôi ra đầu (sâu đo).
   - `waveMode = Lateral`: uốn sang hai bên (rắn, rết).
   - `waveAmplitude = 0` tắt sóng.
 - Chân gắn trên các đốt: bật `LegLocomotion.RestOnSegment` để điểm đứng của chân đi theo đốt chứa chân
@@ -271,6 +296,8 @@ thân đang xoay lên tường.
 
 ## Sample
 
-**Demo**: kiến (IK 2 đốt) và nhện (IK 3 đốt) trên sân có vùng gồ ghề, đá, dốc 20°, bậc thang, tường
-cao 2.5 m. WASD di chuyển theo camera, chuột phải xoay, Tab đổi con, C bật leo, P tự chạy theo lộ trình.
+**Demo**: mỗi loài một con, setup theo preset loài: kiến 6 chân (tripod), nhện (wave), robot 4 chân
+(trot), robot 2 chân, rết (thân theo vệt, wave), ấu trùng (thân co giãn `Squash`, chân mấu 1 khớp), cùng
+kiến từ model nếu gán. Sân có vùng gồ ghề, đá, dốc 20°, bậc thang, tường cao 2.5 m. WASD di chuyển theo
+camera, chuột phải xoay, Tab hoặc 1-9 đổi con, C bật leo (loài leo được), P tự chạy theo lộ trình.
 Scene cần `BehaviourManager`, đã có sẵn trong scene mẫu.

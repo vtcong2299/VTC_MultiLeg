@@ -18,6 +18,16 @@ namespace Vtcong.MultiLeg.Samples
     {
         static readonly string[] LockNames = { "Dau nhin theo camera", "Than xoay theo camera", "Khong khoa" };
 
+        class Creature
+        {
+            public string name;
+            public CreatureKind kind;
+            public SurfaceMotor motor;
+            public LegLocomotion locomotion;
+            public BodySegments body;
+            public SegmentTrail trail;
+        }
+
         [SerializeField] Camera view;
         [SerializeField] CameraLock cameraLock = CameraLock.HeadLook;
         [SerializeField] int terrainSeed = 7;
@@ -36,17 +46,16 @@ namespace Vtcong.MultiLeg.Samples
             new Vector3(5f, 0f, 10f), new Vector3(6f, 0f, 4f), new Vector3(0f, 0f, -9f)
         };
 
-        readonly List<SurfaceMotor> motors = new List<SurfaceMotor>();
-        readonly List<LegLocomotion> creatures = new List<LegLocomotion>();
-        readonly List<BodySegments> bodies = new List<BodySegments>();
+        readonly List<Creature> creatures = new List<Creature>();
         int current, waypoint;
         float yaw = 30f, pitch = 25f;
         Vector3 cameraFocus;
 
-        public LegLocomotion Current => creatures.Count > 0 ? creatures[current] : null;
-        public SurfaceMotor CurrentMotor => motors.Count > 0 ? motors[current] : null;
-        public BodySegments CurrentBody => bodies.Count > 0 ? bodies[current] : null;
-        public IReadOnlyList<LegLocomotion> Creatures => creatures;
+        Creature Selected => creatures.Count > 0 ? creatures[current] : null;
+        public LegLocomotion Current => Selected?.locomotion;
+        public SurfaceMotor CurrentMotor => Selected?.motor;
+        public BodySegments CurrentBody => Selected?.body;
+        public int Count => creatures.Count;
         public int Waypoint => waypoint;
         public bool Autopilot { get => autopilot; set => autopilot = value; }
         public CameraLock Lock { get => cameraLock; set => cameraLock = value; }
@@ -59,19 +68,23 @@ namespace Vtcong.MultiLeg.Samples
             if (!view) view = GetComponentInChildren<Camera>();
         }
 
-        // dựng sân thử, hai sinh vật placeholder và sinh vật từ model nếu có
+        // dựng sân thử và mỗi loài một con: kiến, nhện, 4 chân, robot 2 chân, rết, ấu trùng, cùng sinh vật từ model nếu có
         protected override void OnBehaviourStart()
         {
             DemoTerrainBuilder.Build(transform, terrainSeed);
             Physics.SyncTransforms();
-            Spawn("Ant", PlaceholderSpec.Ant, new Vector3(0f, 0f, -1f), false);
-            Spawn("Spider", PlaceholderSpec.Spider, new Vector3(-2.5f, 0f, -3f), true);
-            if (modelPrefab) SpawnModel("Ant3", modelPrefab, new Vector3(2.5f, 0f, -3f));
+            Spawn("Kien", PlaceholderSpec.Ant, new Vector3(0f, 0f, -1f), false);
+            Spawn("Nhen", PlaceholderSpec.Spider, new Vector3(-3f, 0f, -2f), true);
+            Spawn("Robot 4 chan", PlaceholderSpec.Quadruped, new Vector3(-6f, 0f, -1f), false);
+            Spawn("Robot 2 chan", PlaceholderSpec.Biped, new Vector3(3f, 0f, -1f), false);
+            SpawnSegmented("Ret", SegmentedSpec.Centipede, CreatureKind.Centipede, new Vector3(-3f, 0f, -5.5f));
+            SpawnSegmented("Au trung", SegmentedSpec.Larva, CreatureKind.Larva, new Vector3(0f, 0f, -5f));
+            if (modelPrefab) SpawnModel("Kien model", modelPrefab, new Vector3(6f, 0f, -4f));
             SetClimb(climbWalls);
-            if (Current) cameraFocus = Current.Frame.position;
+            if (Selected != null) cameraFocus = Selected.motor.transform.position;
         }
 
-        // tạo sinh vật placeholder, dò chân, gắn locomotion và motor
+        // tạo sinh vật placeholder một thân, dò chân theo tên đốt, đoán loài theo số chân
         void Spawn(string creatureName, PlaceholderSpec spec, Vector3 position, bool threeBone)
         {
             var root = PlaceholderCreatureBuilder.Build(creatureName, spec, position, Quaternion.identity);
@@ -81,8 +94,17 @@ namespace Vtcong.MultiLeg.Samples
             LegRigDetector.Detect(root, LegRigDetector.DefaultPattern, legs, errors);
             for (var i = 0; i < errors.Count; i++) Debug.LogWarning($"[MultiLegDemo] {creatureName}: {errors[i]}", root);
             for (var i = 0; i < legs.Count; i++) legs[i].threeBoneIK = threeBone;
+            Attach(creatureName, root, legs, new List<Transform>(), CreatureClassifier.Classify(legs, false, 0), position, 1f);
+        }
 
-            Attach(root, legs, position, spec.femurLength * 3.2f);
+        // tạo sâu hoặc rết: các đốt đi theo vệt của đầu
+        void SpawnSegmented(string creatureName, SegmentedSpec spec, CreatureKind kind, Vector3 position)
+        {
+            var legs = new List<LegChain>();
+            var segments = new List<Transform>();
+            var root = PlaceholderCreatureBuilder.BuildSegmented(creatureName, spec, position, Quaternion.identity, legs, segments);
+            root.SetParent(transform, true);
+            Attach(creatureName, root, legs, segments, kind, position, 1f);
         }
 
         // dựng sinh vật từ model có rig: gốc rỗng làm khung, model con quay về +Z, dò chân theo chuỗi bone
@@ -98,59 +120,80 @@ namespace Vtcong.MultiLeg.Samples
             LegRigDetector.DetectChains(root, modelLegPattern, legs, errors, modelFirstJointIsHip);
             for (var i = 0; i < errors.Count; i++) Debug.LogWarning($"[MultiLegDemo] {creatureName}: {errors[i]}", root);
             if (legs.Count == 0) return;
-            var reach = 0f;
-            for (var i = 0; i < legs.Count; i++) reach += Vector3.Distance(legs[i].upper.position, legs[i].lower.position) + Vector3.Distance(legs[i].lower.position, legs[i].tip.position);
-            Attach(root, legs, position, reach / legs.Count * 1.2f, modelStanceWidth);
+            Attach(creatureName, root, legs, new List<Transform>(), CreatureClassifier.Classify(legs, false, 0), position, modelStanceWidth);
         }
 
-        // gắn motor, locomotion, thân nhiều khúc rồi đặt sinh vật xuống mặt đất
-        void Attach(Transform root, List<LegChain> legs, Vector3 position, float speed, float stanceWidth = 1f)
+        // gắn motor, thân theo vệt, locomotion và thân nhiều khúc theo preset của loài, rồi đặt xuống mặt đất
+        void Attach(string creatureName, Transform root, List<LegChain> legs, List<Transform> segments, CreatureKind kind, Vector3 position, float stanceScale)
         {
-            var motor = root.gameObject.AddComponent<SurfaceMotor>();
-            motor.MoveSpeed = speed;
-            var locomotion = root.gameObject.AddComponent<LegLocomotion>();
-            locomotion.Configure(root, legs.ToArray());
-            locomotion.StanceWidth = stanceWidth;
-            locomotion.Initialize();
+            var preset = CreatureClassifier.Preset(kind);
+            var c = new Creature { name = creatureName, kind = kind };
+            var segmentLength = segments.Count > 1 ? Vector3.Distance(segments[0].position, segments[1].position) : 0f;
+            c.motor = root.gameObject.AddComponent<SurfaceMotor>();
+            c.motor.MoveSpeed = CreatureClassifier.SuggestedSpeed(kind, legs, segmentLength);
+
             var head = new List<Transform>();
             var tail = new List<Transform>();
             BodyRigDetector.Detect(root, head, tail);
-            var segments = root.gameObject.AddComponent<BodySegments>();
-            segments.Configure(head.ToArray(), tail.ToArray(), locomotion);
-            segments.Initialize();
+            if (preset.segmentTrail && segments.Count > 0)
+            {
+                c.trail = root.gameObject.AddComponent<SegmentTrail>();
+                c.trail.Configure(root, segments.ToArray());
+                c.trail.WaveMode = preset.wave;
+                c.trail.WaveAmplitude = preset.waveAmplitude;
+                c.trail.Initialize();
+                tail.Clear();
+            }
+            if (legs.Count > 0)
+            {
+                c.locomotion = root.gameObject.AddComponent<LegLocomotion>();
+                c.locomotion.Configure(root, legs.ToArray(), c.trail && head.Count > 0 ? head[head.Count - 1] : null, LocomotionProfile.Create(kind));
+                c.locomotion.StanceWidth = preset.stanceWidth * stanceScale;
+                c.locomotion.StanceLength = preset.stanceLength;
+                c.locomotion.Procedural = preset.procedural;
+                c.locomotion.RestOnSegment = preset.restOnSegment;
+                c.locomotion.Initialize();
+            }
+            c.body = root.gameObject.AddComponent<BodySegments>();
+            c.body.Configure(head.ToArray(), tail.ToArray(), c.locomotion);
+            c.body.Initialize();
 
-            motor.Teleport(position, Quaternion.identity);
-            locomotion.SnapFeet();
-            motors.Add(motor);
-            creatures.Add(locomotion);
-            bodies.Add(segments);
+            c.motor.Teleport(position, Quaternion.identity);
+            if (c.trail) c.trail.Initialize();
+            if (c.locomotion) c.locomotion.SnapFeet();
+            creatures.Add(c);
         }
 
         #endregion
 
         #region Control
 
-        // bật/tắt leo tường cho mọi sinh vật
+        // bật/tắt leo tường cho các loài leo được
         public void SetClimb(bool enable)
         {
             climbWalls = enable;
-            for (var i = 0; i < motors.Count; i++) motors[i].ClimbWalls = enable;
+            for (var i = 0; i < creatures.Count; i++)
+                creatures[i].motor.ClimbWalls = enable && CreatureClassifier.Preset(creatures[i].kind).climb;
         }
 
         // chuyển sinh vật đang điều khiển
-        public void SelectNext()
+        public void Select(int index)
         {
-            if (motors.Count == 0) return;
-            motors[current].SetMoveInput(Vector3.zero);
-            motors[current].ClearFacing();
-            current = (current + 1) % motors.Count;
+            if (creatures.Count == 0) return;
+            var motor = CurrentMotor;
+            motor.SetMoveInput(Vector3.zero);
+            motor.ClearFacing();
+            current = (index % creatures.Count + creatures.Count) % creatures.Count;
             waypoint = 0;
         }
+
+        // chuyển sang con kế tiếp
+        public void SelectNext() => Select(current + 1);
 
         // đổi lần lượt: đầu nhìn theo camera, thân xoay theo camera, không khoá
         public void NextCameraLock() => cameraLock = (CameraLock)(((int)cameraLock + 1) % LockNames.Length);
 
-        // đọc phím, lái sinh vật đang chọn, áp chế độ khoá camera; con còn lại đứng yên
+        // đọc phím, lái sinh vật đang chọn, áp chế độ khoá camera; các con còn lại đứng yên
         public void OnBehaviourUpdate(float dt)
         {
             var motor = CurrentMotor;
@@ -163,10 +206,11 @@ namespace Vtcong.MultiLeg.Samples
             else motor.ClearFacing();
 
             var look = LookTarget(motor, move);
-            for (var i = 0; i < bodies.Count; i++)
+            for (var i = 0; i < creatures.Count; i++)
             {
-                if (i == current && look != Vector3.zero) bodies[i].SetLookDirection(look);
-                else bodies[i].ClearLook();
+                var body = creatures[i].body;
+                if (i == current && look != Vector3.zero) body.SetLookDirection(look);
+                else body.ClearLook();
             }
         }
 
@@ -199,13 +243,15 @@ namespace Vtcong.MultiLeg.Samples
             return delta.normalized;
         }
 
-        // phím WASD theo hướng camera, Tab đổi con, C bật leo, P tự chạy, V đổi khoá camera
+        // phím WASD theo hướng camera, Tab hoặc 1-9 đổi con, C bật leo, P tự chạy, V đổi khoá camera
         Vector3 ReadKeys()
         {
 #if ENABLE_INPUT_SYSTEM && VTC_HAS_INPUTSYSTEM
             var kb = Keyboard.current;
             if (kb == null) return Vector3.zero;
             if (kb.tabKey.wasPressedThisFrame) SelectNext();
+            for (var i = 0; i < creatures.Count && i < 9; i++)
+                if (kb[Key.Digit1 + i].wasPressedThisFrame) Select(i);
             if (kb.vKey.wasPressedThisFrame) NextCameraLock();
             if (kb.cKey.wasPressedThisFrame) SetClimb(!climbWalls);
             if (kb.pKey.wasPressedThisFrame) autopilot = !autopilot;
@@ -228,6 +274,8 @@ namespace Vtcong.MultiLeg.Samples
             return Vector3.ClampMagnitude(rot * new Vector3(h, 0f, v), 1f);
 #elif ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.Tab)) SelectNext();
+            for (var i = 0; i < creatures.Count && i < 9; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Select(i);
             if (Input.GetKeyDown(KeyCode.V)) NextCameraLock();
             if (Input.GetKeyDown(KeyCode.C)) SetClimb(!climbWalls);
             if (Input.GetKeyDown(KeyCode.P)) autopilot = !autopilot;
@@ -250,18 +298,22 @@ namespace Vtcong.MultiLeg.Samples
         // camera bám theo sinh vật đang chọn
         public void OnBehaviourLateUpdate(float dt)
         {
-            var target = Current;
-            if (!view || !target) return;
-            cameraFocus = Vector3.Lerp(cameraFocus, target.Frame.position, 1f - Mathf.Exp(-6f * dt));
+            var c = Selected;
+            if (!view || c == null) return;
+            cameraFocus = Vector3.Lerp(cameraFocus, c.motor.transform.position, 1f - Mathf.Exp(-6f * dt));
             var rot = Quaternion.Euler(pitch, yaw, 0f);
             view.transform.SetPositionAndRotation(cameraFocus + rot * new Vector3(0f, 0f, -cameraDistance) + Vector3.up * 0.3f, rot);
         }
 
-        // bảng hướng dẫn phím
+        // bảng hướng dẫn phím, danh sách con và cách con đang chọn di chuyển
         void OnGUI()
         {
-            GUI.Label(new Rect(10f, 10f, 640f, 22f), "WASD: di chuyen | Chuot phai: xoay | Cuon: zoom | Tab: doi con | C: leo tuong | P: tu chay | V: khoa camera");
-            GUI.Label(new Rect(10f, 30f, 640f, 22f), $"Climb: {(climbWalls ? "ON" : "OFF")} | Autopilot: {(autopilot ? "ON" : "OFF")} | Camera: {LockNames[(int)cameraLock]}");
+            GUI.Label(new Rect(10f, 10f, 760f, 22f), "WASD: di chuyen | Chuot phai: xoay | Cuon: zoom | Tab / 1-9: doi con | C: leo tuong | P: tu chay | V: khoa camera");
+            GUI.Label(new Rect(10f, 30f, 760f, 22f), $"Climb: {(climbWalls ? "ON" : "OFF")} | Autopilot: {(autopilot ? "ON" : "OFF")} | Camera: {LockNames[(int)cameraLock]}");
+            for (var i = 0; i < creatures.Count; i++)
+                GUI.Label(new Rect(10f, 54f + i * 18f, 300f, 20f), $"{(i == current ? ">" : " ")} {i + 1}. {creatures[i].name} ({creatures[i].kind})");
+            var c = Selected;
+            if (c != null) GUI.Label(new Rect(10f, 60f + creatures.Count * 18f, 760f, 60f), CreatureClassifier.Preset(c.kind).motion);
         }
 
         #endregion

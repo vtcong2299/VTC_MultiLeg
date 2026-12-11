@@ -27,6 +27,30 @@ namespace Vtcong.MultiLeg
             tail.Sort((a, b) => Depth(a).CompareTo(Depth(b)));
         }
 
+        public const string DefaultSegmentPattern = @"(Seg|Segment|Body)_?(\d+)";
+
+        // dò các đốt thân của sâu, rết theo tên, xếp theo số thứ tự từ trước ra sau; không có thì lấy chuỗi đuôi
+        public static void DetectSegments(Transform root, List<Transform> segments, string pattern = DefaultSegmentPattern)
+        {
+            segments.Clear();
+            if (!root) return;
+            var regex = new Regex($"^(?:{pattern})$", RegexOptions.IgnoreCase);
+            var order = new List<int>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                var m = regex.Match(t.name);
+                if (!m.Success || t == root) continue;
+                int.TryParse(m.Groups[m.Groups.Count - 1].Value, out var index);
+                var at = 0;
+                while (at < order.Count && order[at] <= index) at++;
+                order.Insert(at, index);
+                segments.Insert(at, t);
+            }
+            if (segments.Count > 0) return;
+            var head = new List<Transform>();
+            Detect(root, head, segments);
+        }
+
         // độ sâu trong cây transform
         static int Depth(Transform t)
         {

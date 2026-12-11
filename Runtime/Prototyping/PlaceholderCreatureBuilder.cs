@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Vtcong.MultiLeg
@@ -28,11 +29,29 @@ namespace Vtcong.MultiLeg
 
         public static PlaceholderSpec Ant => new PlaceholderSpec
         {
-            legPairs = 4, bodyLength = 0.9f, bodyRadius = 0.22f, bodyHeight = 0.28f, coxaLength = 0.06f,
+            legPairs = 3, bodyLength = 0.9f, bodyRadius = 0.22f, bodyHeight = 0.28f, coxaLength = 0.06f,
             femurLength = 0.28f, femurAngle = 40f, tibiaLength = 0.3f, tibiaAngle = 55f, tarsusAngle = 80f,
             legSpread = 100f, legThickness = 0.05f,
             neckLength = 0.06f, headRadius = 0.16f, abdomenSegments = 3, abdomenLength = 0.3f, abdomenRadius = 0.22f,
             bodyColor = new Color(0.35f, 0.18f, 0.1f), legColor = new Color(0.2f, 0.1f, 0.06f)
+        };
+
+        public static PlaceholderSpec Quadruped => new PlaceholderSpec
+        {
+            legPairs = 2, bodyLength = 1f, bodyRadius = 0.26f, bodyHeight = 0.52f, coxaLength = 0.06f,
+            femurLength = 0.36f, femurAngle = -35f, tibiaLength = 0.36f, tibiaAngle = 95f, tarsusAngle = 85f,
+            legSpread = 20f, legThickness = 0.08f,
+            neckLength = 0.12f, headRadius = 0.16f, abdomenSegments = 0, abdomenLength = 0f, abdomenRadius = 0f,
+            bodyColor = new Color(0.55f, 0.6f, 0.68f), legColor = new Color(0.25f, 0.27f, 0.32f)
+        };
+
+        public static PlaceholderSpec Biped => new PlaceholderSpec
+        {
+            legPairs = 1, bodyLength = 0.45f, bodyRadius = 0.24f, bodyHeight = 0.66f, coxaLength = 0.04f,
+            femurLength = 0.42f, femurAngle = -55f, tibiaLength = 0.42f, tibiaAngle = 105f, tarsusAngle = 88f,
+            legSpread = 0f, legThickness = 0.09f,
+            neckLength = 0.08f, headRadius = 0.15f, abdomenSegments = 0, abdomenLength = 0f, abdomenRadius = 0f,
+            bodyColor = new Color(0.85f, 0.6f, 0.2f), legColor = new Color(0.3f, 0.3f, 0.33f)
         };
 
         public static PlaceholderSpec Spider => new PlaceholderSpec
@@ -42,6 +61,40 @@ namespace Vtcong.MultiLeg
             legSpread = 140f, legThickness = 0.04f,
             neckLength = 0.03f, headRadius = 0.13f, abdomenSegments = 2, abdomenLength = 0.4f, abdomenRadius = 0.3f,
             bodyColor = new Color(0.15f, 0.15f, 0.17f), legColor = new Color(0.08f, 0.08f, 0.09f)
+        };
+    }
+
+    [Serializable]
+    public struct SegmentedSpec
+    {
+        public int segments;
+        public float segmentLength;
+        public float radius;
+        public float tailTaper;
+        public float height;
+        public float headRadius;
+        public int legJoints;
+        public float legLength;
+        public float legThickness;
+        public Color headColor;
+        public Color colorA;
+        public Color colorB;
+        public Color legColor;
+
+        public static SegmentedSpec Larva => new SegmentedSpec
+        {
+            segments = 6, segmentLength = 0.15f, radius = 0.13f, tailTaper = 0.5f, height = 0.13f, headRadius = 0.16f,
+            legJoints = 1, legLength = 0.06f, legThickness = 0.045f,
+            headColor = new Color(0.95f, 0.55f, 0.9f), colorA = new Color(0.7f, 0.95f, 0.95f), colorB = new Color(0.75f, 0.6f, 1f),
+            legColor = new Color(0.85f, 0.7f, 0.95f)
+        };
+
+        public static SegmentedSpec Centipede => new SegmentedSpec
+        {
+            segments = 12, segmentLength = 0.13f, radius = 0.06f, tailTaper = 0.6f, height = 0.1f, headRadius = 0.075f,
+            legJoints = 2, legLength = 0.17f, legThickness = 0.022f,
+            headColor = new Color(0.45f, 0.08f, 0.05f), colorA = new Color(0.55f, 0.15f, 0.06f), colorB = new Color(0.3f, 0.08f, 0.05f),
+            legColor = new Color(0.9f, 0.6f, 0.2f)
         };
     }
 
@@ -160,6 +213,75 @@ namespace Vtcong.MultiLeg
             joint.SetParent(parent, false);
             joint.localPosition = localPosition;
             return joint;
+        }
+
+        // sâu, rết: đầu và các đốt "Seg_số" là con trực tiếp của gốc (để SegmentTrail xếp theo vệt), mỗi đốt một cặp chân 1 hoặc 2 khớp
+        public static Transform BuildSegmented(string name, SegmentedSpec spec, Vector3 position, Quaternion rotation, List<LegChain> legs, List<Transform> segments)
+        {
+            legs.Clear();
+            segments.Clear();
+            var root = new GameObject(name).transform;
+            root.SetPositionAndRotation(position, rotation);
+            var head = Joint("Head", root, new Vector3(0f, spec.headRadius, spec.segmentLength * 0.3f));
+            var skull = Mesh(PrimitiveType.Sphere, head, spec.headColor);
+            skull.localScale = Vector3.one * spec.headRadius * 2f;
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var eye = Mesh(PrimitiveType.Sphere, head, Color.black);
+                eye.localPosition = new Vector3(side * spec.headRadius * 0.5f, spec.headRadius * 0.15f, spec.headRadius * 0.8f);
+                eye.localScale = Vector3.one * spec.headRadius * 0.35f;
+                var dir = new Vector3(side * 0.35f, 1f, 0.4f).normalized;
+                var antenna = Mesh(PrimitiveType.Capsule, head, spec.legColor);
+                antenna.localRotation = Quaternion.FromToRotation(Vector3.up, dir);
+                antenna.localPosition = new Vector3(side * spec.headRadius * 0.35f, spec.headRadius * 0.8f, spec.headRadius * 0.3f) + dir * spec.headRadius * 0.4f;
+                antenna.localScale = new Vector3(spec.legThickness * 0.7f, spec.headRadius * 0.4f, spec.legThickness * 0.7f);
+            }
+
+            for (var i = 0; i < spec.segments; i++)
+            {
+                var t = spec.segments > 1 ? i / (float)(spec.segments - 1) : 0f;
+                var radius = spec.radius * Mathf.Lerp(1f, spec.tailTaper, t * t);
+                var seg = Joint($"Seg_{i + 1}", root, new Vector3(0f, spec.height * Mathf.Lerp(1f, spec.tailTaper, t * t), -spec.segmentLength * (i + 0.6f)));
+                var mesh = Mesh(PrimitiveType.Sphere, seg, Color.Lerp(spec.colorA, spec.colorB, t));
+                mesh.localScale = new Vector3(radius * 2.1f, radius * 1.9f, Mathf.Max(spec.segmentLength * 1.8f, radius * 1.6f));
+                segments.Add(seg);
+                if (spec.legJoints <= 0) continue;
+                for (var side = -1; side <= 1; side += 2) legs.Add(BuildSegmentLeg(seg, spec, i + 1, side, radius));
+            }
+            return root;
+        }
+
+        // chân của một đốt: 1 khớp thì là mấu chĩa xuống đất, 2 khớp thì gối nhô lên rồi cẳng xuống đất
+        static LegChain BuildSegmentLeg(Transform seg, SegmentedSpec s, int index, int side, float radius)
+        {
+            var label = $"Leg_{(side < 0 ? "L" : "R")}{index}";
+            var ground = -seg.localPosition.y;
+            var attach = new Vector3(side * radius * 0.7f, -radius * 0.5f, 0f);
+            var upper = Joint(label + "_Femur", seg, attach);
+            if (s.legJoints == 1)
+            {
+                var foot = new Vector3(side * (radius * 0.7f + s.legLength * 0.35f), ground, 0f);
+                var tip = Joint(label + "_Tip", upper, foot - attach);
+                Bone(upper, foot - attach, s);
+                return new LegChain { name = label, upper = upper, tip = tip };
+            }
+            var knee = attach + new Vector3(side * s.legLength * 0.45f, s.legLength * 0.3f, 0f);
+            var footPos = new Vector3(side * (radius + s.legLength * 0.8f), ground, 0f);
+            var lower = Joint(label + "_Tibia", upper, knee - attach);
+            var tipBone = Joint(label + "_Tip", lower, footPos - knee);
+            Bone(upper, knee - attach, s);
+            Bone(lower, footPos - knee, s);
+            return new LegChain { name = label, upper = upper, lower = lower, tip = tipBone };
+        }
+
+        // mesh trụ dọc theo một đoạn xương, đặt trong toạ độ của khớp
+        static void Bone(Transform joint, Vector3 localDir, SegmentedSpec s)
+        {
+            var len = localDir.magnitude;
+            var mesh = Mesh(PrimitiveType.Capsule, joint, s.legColor);
+            mesh.localRotation = Quaternion.FromToRotation(Vector3.up, localDir);
+            mesh.localPosition = localDir * 0.5f;
+            mesh.localScale = new Vector3(s.legThickness, Mathf.Max(len, s.legThickness) * 0.5f, s.legThickness);
         }
 
         static Vector2 Dir(float degrees) => new Vector2(Mathf.Cos(degrees * Mathf.Deg2Rad), Mathf.Sin(degrees * Mathf.Deg2Rad));

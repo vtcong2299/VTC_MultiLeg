@@ -40,6 +40,44 @@ namespace Vtcong.MultiLeg
         [field: SerializeField, Range(0f, 60f)] public float MaxBodyTilt { get; private set; } = 30f;
         [field: SerializeField, Range(0.5f, 30f)] public float BodySmoothing { get; private set; } = 10f;
 
+        // thông số bước và thân theo loài: kiến bước ngắn nhanh, nhện bước dài, 4 chân bước nặng, sâu và rết không nghiêng thân chính
+        public void ApplyPreset(CreatureKind kind)
+        {
+            var preset = CreatureClassifier.Preset(kind);
+            Gait = preset.gait;
+            AdaptBody = !preset.segmentTrail;
+            switch (kind)
+            {
+                case CreatureKind.Insect: SetStep(0.35f, 0.14f, 0.22f); break;
+                case CreatureKind.Spider: SetStep(0.45f, 0.18f, 0.25f); break;
+                case CreatureKind.Quadruped:
+                    SetStep(0.4f, 0.2f, 0.15f);
+                    MaxBodyTilt = 15f;
+                    break;
+                case CreatureKind.Biped: SetStep(0.35f, 0.25f, 0.18f); break;
+                case CreatureKind.Humanoid: BodySmoothing = 12f; break;
+                case CreatureKind.Centipede: SetStep(0.35f, 0.12f, 0.18f); break;
+                case CreatureKind.Larva: SetStep(0.3f, 0.12f, 0.3f); break;
+            }
+        }
+
+        // ngưỡng, thời gian và độ cao bước
+        void SetStep(float threshold, float duration, float height)
+        {
+            StepThreshold = threshold;
+            StepDuration = duration;
+            StepHeight = height;
+        }
+
+        // tạo profile tạm theo loài (không lưu thành asset)
+        public static LocomotionProfile Create(CreatureKind kind)
+        {
+            var profile = CreateInstance<LocomotionProfile>();
+            profile.name = $"LocomotionProfile ({kind})";
+            profile.ApplyPreset(kind);
+            return profile;
+        }
+
         public static LocomotionProfile Fallback
         {
             get

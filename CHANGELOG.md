@@ -4,6 +4,23 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.9.0] - 2026-12-11
+
+### Added
+- `CreatureKind` và `CreatureClassifier`: đoán loài (côn trùng, nhện, 4 chân, 2 chân, người, rết, sâu) theo số chân, số khớp, Humanoid Avatar và số đốt thân; mỗi loài có preset (nhịp bước, chỉ đặt chân, thân theo vệt, sóng, stance, leo tường, tốc độ gợi ý).
+- `LocomotionProfile.ApplyPreset` và `LocomotionProfile.Create` đặt thông số bước theo loài.
+- `SegmentTrail`: sóng `Squash` (mặc định) cho ấu trùng: đốt dồn lại thì phình ra, giãn ra thì thon lại, sóng chạy từ đuôi lên đầu.
+- `BodyRigDetector.DetectSegments`: dò đốt thân theo tên `Seg_1`, `Segment2`, `Body_3`.
+- `PlaceholderCreatureBuilder.BuildSegmented` (ấu trùng, rết) và placeholder `Quadruped`, `Biped`.
+- Creature Setup: ô Loài, Dò thử đánh giá kiểu xương và cách di chuyển, nút Setup nhanh cho từng loài; setup được sâu không chân (`SurfaceMotor` + `SegmentTrail`); tự tạo `LocomotionProfile_<loài>.asset`.
+- Demo: mỗi loài một con (kiến, nhện, robot 4 chân, robot 2 chân, rết, ấu trùng), phím 1-9 chọn con, hiện cách di chuyển của con đang chọn.
+
+### Changed
+- Placeholder kiến có 6 chân (trước là 8).
+
+### Fixed
+- Chân dài đứng gần thẳng (tư thế đứng xa hơn 0.9 tầm với) không tìm được chỗ đặt và bị coi là duỗi quá tầm; giới hạn giờ không thấp hơn tư thế đứng của chân đó.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

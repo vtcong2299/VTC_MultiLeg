@@ -38,6 +38,7 @@ namespace Vtcong.MultiLeg.Editor
         static readonly string[] MoverLabels = { "Tự nhận (có Rigidbody/CharacterController/NavMeshAgent thì dùng)", "SurfaceMotor của package", "Controller có sẵn của game" };
         static readonly string[] LockLabels = { "Đầu nhìn theo camera", "Thân xoay theo camera", "Không khoá" };
         static readonly string[] PoseLabels = { "Tự nhận (có Animator thì Animator)", "Bind Pose", "Animator" };
+        static readonly string[] KindLabels = { "Kiến, bọ (6 chân)", "Nhện (8 chân)", "Thú, robot 4 chân", "Robot 2 chân", "Người (Humanoid)", "Rết", "Sâu, ấu trùng" };
 
         [SerializeField] GameObject target;
         [SerializeField] DetectMode mode = DetectMode.ByChain;
@@ -58,12 +59,16 @@ namespace Vtcong.MultiLeg.Editor
         [SerializeField] bool addCameraLock = true;
         [SerializeField] CameraLockMode lockMode = CameraLockMode.BodyFollow;
         [SerializeField] LocomotionProfile profile;
+        [SerializeField] CreatureKind kind = CreatureKind.Auto;
 
         readonly List<LegChain> legs = new List<LegChain>();
         readonly List<string> errors = new List<string>();
         readonly List<Transform> head = new List<Transform>();
         readonly List<Transform> tail = new List<Transform>();
         readonly List<string> notes = new List<string>();
+        readonly List<Transform> segments = new List<Transform>();
+        CreatureKind resolved;
+        bool humanoidAvatar;
         bool recordUndo;
         string report;
         MessageType reportType;
@@ -97,6 +102,7 @@ namespace Vtcong.MultiLeg.Editor
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.HelpBox("Chọn model, prefab hoặc player có sẵn controller, bấm Dò thử để xem kết quả, rồi bấm Setup.", MessageType.None);
             target = (GameObject)EditorGUILayout.ObjectField("Model / sinh vật", target, typeof(GameObject), true);
+            kind = (CreatureKind)EditorGUILayout.EnumPopup(new GUIContent("Loài", "Auto: đoán theo số chân, số khớp, Humanoid Avatar và số đốt thân. Chọn loài thì dùng nhịp bước và thân theo loài đó"), kind);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Dò chân", EditorStyles.boldLabel);
@@ -151,7 +157,38 @@ namespace Vtcong.MultiLeg.Editor
                 if (GUILayout.Button("Setup", GUILayout.Height(28f))) Setup();
             }
             if (!string.IsNullOrEmpty(report)) EditorGUILayout.HelpBox(report, reportType);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Setup nhanh theo loài", EditorStyles.boldLabel);
+            using (new EditorGUI.DisabledScope(!target || EditorApplication.isPlaying))
+            {
+                var kinds = CreatureClassifier.Kinds;
+                for (var i = 0; i < kinds.Length; i += 2)
+                    using (new EditorGUILayout.HorizontalScope())
+                        for (var j = i; j < i + 2 && j < kinds.Length; j++)
+                            if (GUILayout.Button(new GUIContent("Setup " + KindLabels[j], CreatureClassifier.Preset(kinds[j]).motion), GUILayout.Height(24f)))
+                            {
+                                UsePreset(kinds[j]);
+                                Setup();
+                            }
+            }
             EditorGUILayout.EndScrollView();
+        }
+
+        // chọn loài và lấy thông số đứng, leo, cách dò theo preset của loài đó
+        void UsePreset(CreatureKind creature)
+        {
+            kind = creature;
+            var p = CreatureClassifier.Preset(creature);
+            stanceWidth = p.stanceWidth;
+            stanceLength = p.stanceLength;
+            climbWalls = p.climb;
+            if (creature == CreatureKind.Humanoid)
+            {
+                mode = DetectMode.Humanoid;
+                poseMode = PoseMode.Animator;
+            }
+            else if (mode == DetectMode.Humanoid) mode = DetectMode.ByChain;
         }
 
         // tạo asset LocomotionProfile và gán vào
@@ -184,7 +221,7 @@ namespace Vtcong.MultiLeg.Editor
                 Detect(clone.transform);
                 BodyRigDetector.Detect(clone.transform, head, tail);
                 if (FacesBackward(clone.transform)) notes.Add(fixFacing ? "Đầu đang ở phía -Z: Setup sẽ xoay model 180°." : "Cảnh báo: đầu đang ở phía -Z, bật Tự xoay model hoặc xoay tay 180°.");
-                SetReport(BuildReport(), legs.Count > 0 ? MessageType.Info : MessageType.Warning);
+                SetReport(BuildReport(), CanSetup ? MessageType.Info : MessageType.Warning);
             }
             finally
             {
@@ -193,20 +230,34 @@ namespace Vtcong.MultiLeg.Editor
         }
 
         // dò chân theo cách đã chọn, đặt IK 3 đốt khi chân có đốt cuối
+        // không thấy chân nào mà model có Humanoid Avatar thì lấy chân từ Avatar; dò thêm đốt thân rồi đoán loài
         void Detect(Transform root)
         {
-            if (mode == DetectMode.ByChain)
+            var animator = root.GetComponentInChildren<Animator>(true);
+            humanoidAvatar = animator && animator.isHuman;
+            if (mode == DetectMode.Humanoid || kind == CreatureKind.Humanoid) LegRigDetector.DetectHumanoid(animator, legs, errors);
+            else if (mode == DetectMode.ByChain) LegRigDetector.DetectChains(root, chainPattern, legs, errors, firstJointIsHip);
+            else
             {
-                LegRigDetector.DetectChains(root, chainPattern, legs, errors, firstJointIsHip);
-                return;
+                LegRigDetector.Detect(root, partPattern, legs, errors);
+                for (var i = 0; i < legs.Count; i++) legs[i].threeBoneIK = legs[i].end;
             }
-            if (mode == DetectMode.Humanoid)
-            {
-                LegRigDetector.DetectHumanoid(root.GetComponentInChildren<Animator>(true), legs, errors);
-                return;
-            }
-            LegRigDetector.Detect(root, partPattern, legs, errors);
-            for (var i = 0; i < legs.Count; i++) legs[i].threeBoneIK = legs[i].end;
+            if (legs.Count == 0 && humanoidAvatar && kind == CreatureKind.Auto) LegRigDetector.DetectHumanoid(animator, legs, errors);
+            BodyRigDetector.DetectSegments(root, segments);
+            resolved = kind != CreatureKind.Auto ? kind : CreatureClassifier.Classify(legs, humanoidAvatar && legs.Count == 2, segments.Count);
+            if (legs.Count == 0 && CreatureClassifier.Preset(resolved).segmentTrail && segments.Count >= 3) errors.Clear();
+        }
+
+        // sinh vật không chân vẫn setup được khi loài có thân đi theo vệt và đủ đốt
+        bool CanSetup => legs.Count > 0 || (CreatureClassifier.Preset(resolved).segmentTrail && segments.Count >= 3);
+
+        // chiều dài trung bình một đốt thân
+        float SegmentLength()
+        {
+            if (segments.Count < 2) return 0f;
+            var sum = 0f;
+            for (var i = 1; i < segments.Count; i++) sum += Vector3.Distance(segments[i - 1].position, segments[i].position);
+            return sum / (segments.Count - 1);
         }
 
         // bật Read/Write cho model có mesh skin chưa đọc được
@@ -249,6 +300,13 @@ namespace Vtcong.MultiLeg.Editor
         string BuildReport()
         {
             var sb = new StringBuilder();
+            var preset = CreatureClassifier.Preset(resolved);
+            sb.AppendLine($"Kiểu xương: {CreatureClassifier.DescribeRig(legs, humanoidAvatar, segments.Count)}.");
+            sb.AppendLine($"Loài: {preset.label}{(kind == CreatureKind.Auto ? " (tự nhận)" : "")}.");
+            sb.AppendLine($"Di chuyển: {preset.motion}");
+            if (resolved != CreatureKind.Auto)
+                sb.AppendLine($"Thiết lập: nhịp {preset.gait}, {(preset.procedural ? "chân tự bước" : "chỉ đặt chân theo Animator")}{(preset.segmentTrail ? $", thân theo vệt (sóng {preset.wave})" : "")}, tốc độ gợi ý ~{CreatureClassifier.SuggestedSpeed(resolved, legs, SegmentLength()):F1} m/s.");
+            sb.AppendLine();
             sb.AppendLine($"Tìm được {legs.Count} chân:");
             var reach = 0f;
             for (var i = 0; i < legs.Count; i++)
@@ -262,8 +320,8 @@ namespace Vtcong.MultiLeg.Editor
                 if (leg.end) sb.Append(leg.end.name).Append(" > ");
                 sb.AppendLine(leg.tip.name);
             }
-            sb.AppendLine($"Đầu: {head.Count} khớp, đuôi: {tail.Count} đốt.");
-            if (legs.Count > 0) sb.AppendLine($"Tầm với chân ~{reach:F2} m, tốc độ di chuyển nên ≤ ~{reach * 2.5f:F1} m/s (ước lượng), nhanh hơn chân sẽ trượt.");
+            sb.AppendLine($"Đầu: {head.Count} khớp, đuôi: {tail.Count} đốt, thân: {segments.Count} đốt.");
+            if (legs.Count > 0) sb.AppendLine($"Tầm với chân ~{reach:F2} m.");
             for (var i = 0; i < notes.Count; i++) sb.AppendLine(notes[i]);
             for (var i = 0; i < errors.Count; i++) sb.AppendLine("Lỗi: " + errors[i]);
             return sb.ToString().TrimEnd();
@@ -345,16 +403,17 @@ namespace Vtcong.MultiLeg.Editor
                 if (!before.Contains(t)) Created(t.gameObject, "Create leg tip");
             if (fixFacing && FacesBackward(root)) TurnModel(root);
             BodyRigDetector.Detect(root, head, tail);
-            if (legs.Count == 0)
+            if (!CanSetup)
             {
-                SetReport(BuildReport() + "\nKhông có chân nào, chưa gắn script.", MessageType.Error);
+                SetReport(BuildReport() + "\nKhông có chân nào (và không đủ đốt thân cho sâu), chưa gắn script.", MessageType.Error);
                 return null;
             }
 
             if (existing) SetupExistingMover(root, mover);
             else SetupMotor(root);
-            var locomotion = SetupLocomotion(root);
-            var body = addBody ? SetupBody(root, locomotion) : root.GetComponent<BodySegments>();
+            var trail = CreatureClassifier.Preset(resolved).segmentTrail && segments.Count > 0 ? SetupTrail(root) : null;
+            var locomotion = legs.Count > 0 ? SetupLocomotion(root, trail) : root.GetComponent<LegLocomotion>();
+            var body = addBody ? SetupBody(root, locomotion, trail) : root.GetComponent<BodySegments>();
             var motor = root.GetComponent<SurfaceMotor>();
             var cameraLock = addCameraLock ? SetupCameraLock(root, body, existing ? null : motor, existing) : root.GetComponent<CreatureCameraLock>();
             if (!existing && addKeyboard) AddKeyboard(root, motor, cameraLock, recordUndo && !stage);
@@ -383,34 +442,32 @@ namespace Vtcong.MultiLeg.Editor
             if (!isNew && !overwrite) return;
             Record(motor, "Setup motor");
             motor.ClimbWalls = climbWalls;
-            motor.MoveSpeed = AverageReach() * 1.2f;
+            motor.MoveSpeed = resolved != CreatureKind.Auto ? CreatureClassifier.SuggestedSpeed(resolved, legs, SegmentLength()) : AverageReach() * 1.2f;
             motor.WallProbeDistance = BodyHalfLength(root) + 0.05f;
             PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
         }
 
         // gắn LegLocomotion; component đã có chân thì chỉ đổi profile và tư thế khi được chọn rõ
-        LegLocomotion SetupLocomotion(Transform root)
+        LegLocomotion SetupLocomotion(Transform root, SegmentTrail trail)
         {
             var isNew = !root.TryGetComponent(out LegLocomotion locomotion);
             if (isNew) locomotion = AddComp<LegLocomotion>(root.gameObject);
             Record(locomotion, "Setup locomotion");
             var fill = isNew || overwrite || locomotion.Legs.Length == 0;
-            var useProfile = profile ? profile : locomotion.ProfileAsset;
+            var useProfile = profile ? profile : locomotion.ProfileAsset ? locomotion.ProfileAsset : ProfileFor(resolved);
             var pose = fill || poseMode != PoseMode.Auto ? ResolvePose(root) : locomotion.PoseSource;
+            var preset = CreatureClassifier.Preset(resolved);
+            if (preset.animatorPose) pose = LegPoseSource.Animator;
             if (fill)
             {
-                locomotion.Configure(root, legs.ToArray(), overwrite ? null : locomotion.Body, useProfile, pose);
+                var bodyBone = trail && head.Count > 0 ? head[head.Count - 1] : overwrite ? null : locomotion.Body;
+                locomotion.Configure(root, legs.ToArray(), bodyBone, useProfile, pose);
                 locomotion.StanceWidth = stanceWidth;
                 locomotion.StanceLength = stanceLength > 0f ? stanceLength : AutoStanceLength(root);
                 locomotion.ClimbWalls = climbWalls;
-                locomotion.Procedural = mode != DetectMode.Humanoid;
-                if (mode == DetectMode.Humanoid)
-                {
-                    locomotion.PoseSource = LegPoseSource.Animator;
-                    locomotion.StanceWidth = 1f;
-                    locomotion.StanceLength = 1f;
-                    notes.Add("Humanoid: Animator lo dáng đi, LegLocomotion chỉ đặt bàn chân khớp mặt đất (Procedural tắt).");
-                }
+                locomotion.Procedural = preset.procedural;
+                locomotion.RestOnSegment = preset.restOnSegment && trail;
+                if (!preset.procedural) notes.Add("Chỉ đặt chân: Animator lo dáng đi, LegLocomotion chỉ chỉnh bàn chân khớp mặt đất (Procedural tắt).");
             }
             else
             {
@@ -422,15 +479,49 @@ namespace Vtcong.MultiLeg.Editor
         }
 
         // gắn BodySegments; chuỗi đầu đuôi đã có thì giữ trừ khi bật ghi đè
-        BodySegments SetupBody(Transform root, LegLocomotion locomotion)
+        BodySegments SetupBody(Transform root, LegLocomotion locomotion, SegmentTrail trail)
         {
             var isNew = !root.TryGetComponent(out BodySegments body);
             if (isNew) body = AddComp<BodySegments>(root.gameObject);
             var keep = !isNew && !overwrite && (body.HeadChain.Length > 0 || body.TailChain.Length > 0);
             Record(body, "Setup body");
-            body.Configure(keep ? body.HeadChain : head.ToArray(), keep ? body.TailChain : tail.ToArray(), locomotion);
+            body.Configure(keep ? body.HeadChain : head.ToArray(), keep ? body.TailChain : trail ? Array.Empty<Transform>() : tail.ToArray(), locomotion);
             PrefabUtility.RecordPrefabInstancePropertyModifications(body);
             return body;
+        }
+
+        // gắn SegmentTrail cho sâu, rết: các đốt đi theo vệt của gốc, sóng theo loài
+        SegmentTrail SetupTrail(Transform root)
+        {
+            var isNew = !root.TryGetComponent(out SegmentTrail trail);
+            if (isNew) trail = AddComp<SegmentTrail>(root.gameObject);
+            if (!isNew && !overwrite) return trail;
+            Record(trail, "Setup segment trail");
+            var p = CreatureClassifier.Preset(resolved);
+            trail.Configure(root, segments.ToArray());
+            trail.WaveMode = p.wave;
+            trail.WaveAmplitude = p.waveAmplitude;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(trail);
+            notes.Add($"SegmentTrail: {segments.Count} đốt đi theo vệt của {root.name}, sóng {p.wave}.");
+            return trail;
+        }
+
+        // profile theo loài: dùng lại LocomotionProfile_<loài>.asset cạnh model (hoặc trong Assets) nếu có, không thì tạo
+        LocomotionProfile ProfileFor(CreatureKind creature)
+        {
+            if (creature == CreatureKind.Auto) return null;
+            var source = target ? AssetDatabase.GetAssetPath(target) : null;
+            var folder = string.IsNullOrEmpty(source) ? "Assets" : System.IO.Path.GetDirectoryName(source)?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(folder) || !folder.StartsWith("Assets")) folder = "Assets";
+            var path = $"{folder}/LocomotionProfile_{creature}.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<LocomotionProfile>(path);
+            if (asset) return asset;
+            asset = CreateInstance<LocomotionProfile>();
+            asset.ApplyPreset(creature);
+            AssetDatabase.CreateAsset(asset, path);
+            AssetDatabase.SaveAssets();
+            notes.Add($"Đã tạo profile {path} (nhịp {asset.Gait}).");
+            return asset;
         }
 
         // tư thế gốc của chân: Animator khi model có Animator đang chạy controller

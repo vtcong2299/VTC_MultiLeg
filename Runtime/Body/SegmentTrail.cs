@@ -8,7 +8,8 @@ namespace Vtcong.MultiLeg
     public enum TrailWave
     {
         Lateral,
-        Vertical
+        Vertical,
+        Squash
     }
 
     [DefaultExecutionOrder(90)]
@@ -18,18 +19,24 @@ namespace Vtcong.MultiLeg
         [SerializeField, Tooltip("Các đốt thân sau đầu, theo thứ tự từ trước ra sau")] Transform[] segments = Array.Empty<Transform>();
         [SerializeField, Range(0f, 1f), Tooltip("Biên độ sóng co duỗi theo khoảng cách giữa hai đốt, 0 = tắt")] float waveAmplitude = 0.25f;
         [SerializeField, Range(2f, 16f), Tooltip("Số đốt trong một bước sóng")] float waveSegments = 5f;
-        [SerializeField, Tooltip("Lateral: uốn sang hai bên (rắn, rết). Vertical: gù lên chạy từ đuôi ra đầu (sâu đo, sâu bướm)")] TrailWave waveMode = TrailWave.Vertical;
+        [SerializeField, Tooltip("Lateral: uốn sang hai bên (rắn, rết). Vertical: gù lên chạy từ đuôi ra đầu (sâu đo). Squash: các đốt dồn lại thì phình ra, giãn ra thì thon lại, sóng chạy từ đuôi ra đầu (ấu trùng, sâu bướm)")]
+        TrailWave waveMode = TrailWave.Squash;
 
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<Vector3> ups = new List<Vector3>();
         float[] spacing = Array.Empty<float>();
         float[] heights = Array.Empty<float>();
         Quaternion[] offsets = Array.Empty<Quaternion>();
+        Vector3[] scales = Array.Empty<Vector3>();
+        bool canScale;
         Vector3 lastHead;
         float length, step, travel, motion;
 
         public Transform Head => head ? head : transform;
         public Transform[] Segments => segments;
+        public TrailWave WaveMode { get => waveMode; set => waveMode = value; }
+        public float WaveAmplitude { get => waveAmplitude; set => waveAmplitude = Mathf.Clamp01(value); }
+        public float WaveSegments { get => waveSegments; set => waveSegments = Mathf.Clamp(value, 2f, 16f); }
         public bool IsInitialized { get; private set; }
 
         #region Lifecycle
@@ -46,6 +53,7 @@ namespace Vtcong.MultiLeg
         public void Initialize()
         {
             var h = Head;
+            CaptureScales();
             spacing = new float[segments.Length];
             heights = new float[segments.Length];
             offsets = new Quaternion[segments.Length];
@@ -72,6 +80,42 @@ namespace Vtcong.MultiLeg
             lastHead = h.position;
             travel = motion = 0f;
             IsInitialized = segments.Length > 0;
+        }
+
+        // lưu cỡ gốc của các đốt một lần; chỉ phình co khi không đốt nào là cha của đốt khác (scale không dồn xuống con)
+        void CaptureScales()
+        {
+            if (scales.Length == segments.Length) RestoreScales();
+            else
+            {
+                scales = new Vector3[segments.Length];
+                for (var i = 0; i < segments.Length; i++) scales[i] = segments[i] ? segments[i].localScale : Vector3.one;
+            }
+            canScale = true;
+            for (var i = 0; i < segments.Length; i++)
+            for (var j = 0; j < segments.Length; j++)
+                if (i != j && segments[i] && segments[j] && segments[j].IsChildOf(segments[i])) canScale = false;
+        }
+
+        // trả cỡ gốc cho các đốt
+        void RestoreScales()
+        {
+            for (var i = 0; i < segments.Length && i < scales.Length; i++)
+                if (segments[i]) segments[i].localScale = scales[i];
+        }
+
+        // tắt thì trả cỡ gốc, bật lại thì đo lại vệt
+        protected override void OnBehaviourDisable()
+        {
+            if (!IsInitialized) return;
+            RestoreScales();
+            IsInitialized = false;
+        }
+
+        // bật lại sau khi tắt
+        protected override void OnBehaviourEnable()
+        {
+            if (scales.Length > 0 && !IsInitialized) Initialize();
         }
 
         // khởi tạo lần đầu khi vào play mode
@@ -134,17 +178,22 @@ namespace Vtcong.MultiLeg
             {
                 var s = segments[i];
                 if (!s) continue;
-                distance += spacing[i];
+                var phase = (i + 1) / waveSegments + (waveMode == TrailWave.Lateral ? -1f : 1f) * travel / (waveSegments * spacing[i]);
+                var sin = amplitude > 0f ? Mathf.Sin(phase * Mathf.PI * 2f) : 0f;
+                distance += spacing[i] * (waveMode == TrailWave.Squash ? 1f + sin * amplitude : 1f);
                 var pos = Sample(distance, out var up);
                 var forward = prev - pos;
                 prev = pos;
                 pos += up * heights[i];
                 if (forward.sqrMagnitude < 1e-8f) forward = Head.forward;
-                if (amplitude > 0f)
+                var wave = sin * amplitude * spacing[i];
+                if (waveMode == TrailWave.Vertical) pos += up * Mathf.Max(0f, wave);
+                else if (waveMode == TrailWave.Lateral) pos += Vector3.Cross(up, forward.normalized) * wave;
+                else if (canScale)
                 {
-                    var phase = (i + 1) / waveSegments + (waveMode == TrailWave.Vertical ? 1f : -1f) * travel / (waveSegments * spacing[i]);
-                    var wave = Mathf.Sin(phase * Mathf.PI * 2f) * amplitude * spacing[i];
-                    pos += waveMode == TrailWave.Vertical ? up * Mathf.Max(0f, wave) : Vector3.Cross(up, forward.normalized) * wave;
+                    var bulge = -sin * amplitude * 0.45f;
+                    s.localScale = scales[i] * (1f + bulge);
+                    pos += up * (heights[i] * bulge);
                 }
                 s.SetPositionAndRotation(pos, Quaternion.LookRotation(forward, up) * offsets[i]);
             }
