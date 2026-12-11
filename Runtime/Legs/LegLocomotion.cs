@@ -186,7 +186,7 @@ namespace Vtcong.MultiLeg
         // đồng hồ nhịp bước chạy theo tốc độ: mỗi chu kỳ thân đi được khoảng ngưỡng bước, để mỗi chân tới lượt trước khi lệch quá xa; báo chân nào vừa tới lượt nhấc
         void AdvanceGait(float dt)
         {
-            var stride = meanReach * Profile.StepThreshold * 1.2f;
+            var stride = meanReach * Profile.StepThreshold * 1.4f;
             gaitPeriod = Mathf.Clamp(stride / Mathf.Max(frameVelocity.magnitude, 1e-3f), gaitGroups * 0.06f, gaitGroups * Profile.StepDuration * 2f);
             gaitClock += dt / gaitPeriod;
             for (var i = 0; i < legs.Length; i++)
@@ -621,7 +621,7 @@ namespace Vtcong.MultiLeg
                 var outOfRange = (span > MaxSpan(leg) || span < minSpan * minSpan) && error > leg.Reach * 0.05f;
                 var critical = leg.State == LegState.Airborne || outOfRange;
                 var urgent = critical || error > leg.Reach * UrgentError;
-                if (stepping >= maxStepping && !urgent && !gait) continue;
+                if (stepping >= maxStepping && !urgent) continue;
                 var due = gait ? leg.gaitWindow && error > leg.Reach * p.IdleSettleThreshold || urgent
                     : error > leg.Reach * p.StepThreshold || (settle && error > leg.Reach * p.IdleSettleThreshold);
                 var need = leg.State == LegState.Airborne ? leg.hasGround : !leg.hasGround || outOfRange || due;
@@ -634,7 +634,7 @@ namespace Vtcong.MultiLeg
                     if (leg.hasGround) leg.State = LegState.Grounded;
                     continue;
                 }
-                if (!gait && NeighborStepping(leg) && !critical) continue;
+                if (!(gait && leg.gaitWindow) && NeighborStepping(leg) && !critical) continue;
                 if (!leg.hasGround)
                 {
                     leg.State = LegState.Airborne;

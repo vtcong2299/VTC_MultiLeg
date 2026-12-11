@@ -4,6 +4,12 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.9.1] - 2026-12-11
+
+### Fixed
+- Nhịp `Alternate` và `Wave`: khi rẽ gắt có lúc mọi chân cùng nhấc lên (6/6 chân kiến, 8/8 chân nhện). Chân bước ngoài lượt giờ lại theo luật hai chân kề nhau không bước cùng lúc và giới hạn số chân bước cùng lúc; chu kỳ nhịp dài hơn một chút để bớt bước vội.
+- Tốc độ gợi ý theo loài quá cao (kiến 2.4 m/s, nhện 3.5 m/s, gấp 2 đến 2.7 lần demo cũ), làm chân bước dồn dập và thân lắc. Giờ khoảng 1.1 đến 1.2 tầm với mỗi giây (kiến 0.96 m/s, nhện 1.74 m/s), bằng demo cũ.
+
 ## [0.9.0] - 2026-12-11
 
 ### Added

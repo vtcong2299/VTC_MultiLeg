@@ -66,7 +66,7 @@ namespace Vtcong.MultiLeg
             var p = new CreaturePreset
             {
                 kind = kind, label = "Chưa rõ", motion = "Bước tự do theo độ lệch chân.", gait = GaitMode.Free, procedural = true, stanceWidth = 1.4f,
-                stanceLength = 1.5f, waveAmplitude = 0.25f, climb = true, speedPerReach = 2.5f
+                stanceLength = 1.5f, waveAmplitude = 0.25f, climb = true, speedPerReach = 1.2f
             };
             switch (kind)
             {
@@ -74,7 +74,7 @@ namespace Vtcong.MultiLeg
                     p.label = "Côn trùng 6 chân (kiến, bọ)";
                     p.motion = "Nhịp tripod: 3 chân chéo nhau (trước-sau bên này, giữa bên kia) bước cùng lúc, thân bám và nghiêng theo địa hình, leo được tường.";
                     p.gait = GaitMode.Alternate;
-                    p.speedPerReach = 3f;
+                    p.speedPerReach = 1.2f;
                     break;
                 case CreatureKind.Spider:
                     p.label = "8 chân (nhện, robot nhện)";
@@ -82,7 +82,7 @@ namespace Vtcong.MultiLeg
                     p.gait = GaitMode.Wave;
                     p.stanceWidth = 1.2f;
                     p.stanceLength = 1.3f;
-                    p.speedPerReach = 2.2f;
+                    p.speedPerReach = 1.1f;
                     break;
                 case CreatureKind.Quadruped:
                     p.label = "4 chân (thú, robot 4 chân)";
@@ -91,7 +91,7 @@ namespace Vtcong.MultiLeg
                     p.stanceWidth = 1f;
                     p.stanceLength = 1.1f;
                     p.climb = false;
-                    p.speedPerReach = 2f;
+                    p.speedPerReach = 1.1f;
                     break;
                 case CreatureKind.Biped:
                     p.label = "2 chân không Avatar (robot 2 chân, chim)";
@@ -100,7 +100,7 @@ namespace Vtcong.MultiLeg
                     p.stanceWidth = 1f;
                     p.stanceLength = 1f;
                     p.climb = false;
-                    p.speedPerReach = 1.5f;
+                    p.speedPerReach = 1f;
                     break;
                 case CreatureKind.Humanoid:
                     p.label = "Người (Humanoid Avatar)";
@@ -110,7 +110,7 @@ namespace Vtcong.MultiLeg
                     p.stanceWidth = 1f;
                     p.stanceLength = 1f;
                     p.climb = false;
-                    p.speedPerReach = 2f;
+                    p.speedPerReach = 1.5f;
                     break;
                 case CreatureKind.Centipede:
                     p.label = "Nhiều chân, thân nhiều đốt (rết, cuốn chiếu)";
