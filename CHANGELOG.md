@@ -4,6 +4,17 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.11.0] - 2026-12-11
+
+### Added
+- `SurfaceMotor.AlignRadius` (mặc định 0.35): khi tự quay theo hướng camera không có input, sâu và rết rẽ với bán kính
+  `TurnRadius` x `AlignRadius` nên gần như quay tại chỗ. Quay 180 độ trước đây lệch khoảng 0.6 m, giờ khoảng 0.2 m.
+- Bò lùi cho sinh vật `ForwardOnly` (sâu, rết): khi đang khoá hướng camera mà input ngược hướng khoá, sinh vật bò
+  lùi, đầu vẫn hướng về camera (vừa lùi vừa tấn công). `SurfaceMotor.ReverseSpeed` (mặc định 0.6 của `MoveSpeed`,
+  0 = tắt) và `SurfaceMotor.IsReversing`.
+- `SegmentTrail` khi đầu lùi thì đẩy các đốt ra sau thay vì gập thân lên đầu: mỗi khớp gập tối đa 25 độ, thân tự
+  duỗi thẳng theo đầu, sóng co duỗi chạy ngược lại.
+
 ## [0.10.1] - 2026-12-11
 
 ### Fixed

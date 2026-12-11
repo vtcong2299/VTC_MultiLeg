@@ -129,8 +129,13 @@ motor.SetMoveInput(cameraRelativeDirection);
   theo `SetMoveInput`; `motor.ClearFacing()` trả về quay theo hướng đi.
 - Sâu, rết, rắn: bật `motor.ForwardOnly`. Sinh vật chỉ bò về phía đầu, rẽ theo vòng cung bán kính
   `TurnRadius`, không xoay tại chỗ nên thân đi theo vệt không bị vặn. Khi khoá hướng (`SetFacing`) mà không
-  có input, nó tự bò vòng (tốc độ `alignCreep`) tới khi đầu đúng hướng rồi bò thẳng thêm `StraightenDistance`
+  có input, nó tự bò vòng hẹp (tốc độ `alignCreep`, bán kính `TurnRadius` x `AlignRadius`, mặc định 0.35 nên gần như
+  quay tại chỗ) tới khi đầu đúng hướng rồi bò thẳng thêm `StraightenDistance`
   (thường bằng chiều dài thân) để cả thân duỗi theo. Preset Centipede và Larva tự bật.
+- Bò lùi khi khoá hướng: sinh vật `ForwardOnly` đang `SetFacing` mà input ngược hướng khoá (bấm S khi khoá camera)
+  thì bò lùi, đầu vẫn hướng về camera, để vừa lùi vừa tấn công. Tốc độ lùi là `ReverseSpeed` (so với `MoveSpeed`,
+  mặc định 0.6, 0 = tắt, quay đầu bò vòng như cũ); `IsReversing` báo đang lùi. Lùi chéo thì đầu nghiêng ngược
+  hướng lùi. `SegmentTrail` đẩy các đốt ra sau, mỗi khớp gập tối đa 25 độ và thân tự duỗi thẳng theo đầu khi lùi.
 - Ba kiểu khoá camera thường dùng (xem `MultiLegDemo`, phím V): đầu nhìn theo camera
   (`segments.SetLookDirection`), thân xoay theo camera (`SetFacing` + `SetLookDirection`), không khoá
   (`ClearFacing`, đầu `SetLookDirection` theo hướng đi để quay trước khi rẽ, đứng yên thì `ClearLook`).

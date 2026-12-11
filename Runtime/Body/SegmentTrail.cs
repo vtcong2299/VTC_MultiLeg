@@ -22,12 +22,17 @@ namespace Vtcong.MultiLeg
         [SerializeField, Tooltip("Lateral: uốn sang hai bên (rắn, rết). Vertical: gù lên chạy từ đuôi ra đầu (sâu đo). Squash: các đốt dồn lại thì phình ra, giãn ra thì thon lại, sóng chạy từ đuôi ra đầu (ấu trùng, sâu bướm)")]
         TrailWave waveMode = TrailWave.Squash;
 
+        const float PushBend = 25f;
+        const float PushStraighten = 2f;
+
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<Vector3> ups = new List<Vector3>();
         float[] spacing = Array.Empty<float>();
         float[] heights = Array.Empty<float>();
         Quaternion[] offsets = Array.Empty<Quaternion>();
         Vector3[] scales = Array.Empty<Vector3>();
+        Vector3[] pushPoints = Array.Empty<Vector3>();
+        Vector3[] pushUps = Array.Empty<Vector3>();
         bool canScale;
         Vector3 lastHead;
         float length, step, travel, motion;
@@ -130,12 +135,15 @@ namespace Vtcong.MultiLeg
             if (!IsInitialized || dt <= 0f) return;
             var h = Head;
             var pos = h.position;
-            var moved = Vector3.Distance(pos, lastHead);
+            var delta = pos - lastHead;
+            var moved = delta.magnitude;
+            var backward = moved > 1e-5f && Vector3.Dot(delta, h.forward) < -0.3f * moved;
             lastHead = pos;
             if (moved > length) Initialize();
-            travel += moved;
+            travel += backward ? -moved : moved;
             motion = Mathf.Lerp(motion, Mathf.Clamp01(moved / dt / Mathf.Max(step * 8f, 1e-3f)), 1f - Mathf.Exp(-6f * dt));
-            Record(pos, h.up);
+            if (backward) Push(pos, h.up, moved);
+            else Record(pos, h.up);
             Place();
         }
 
@@ -165,6 +173,38 @@ namespace Vtcong.MultiLeg
                     ups.RemoveRange(i + 1, extra);
                 }
                 break;
+            }
+        }
+
+        // đầu bò lùi: đẩy từng đốt ra sau theo hướng từ đốt trước tới chỗ cũ của nó, mỗi khớp gập tối đa PushBend so với đốt trước để thân không gập ngược lên đầu, lùi càng xa thân càng duỗi thẳng theo đầu, rồi dựng lại vệt từ dáng mới
+        void Push(Vector3 pos, Vector3 up, float moved)
+        {
+            if (pushPoints.Length != segments.Length)
+            {
+                pushPoints = new Vector3[segments.Length];
+                pushUps = new Vector3[segments.Length];
+            }
+            var distance = 0f;
+            for (var i = 0; i < segments.Length; i++)
+            {
+                distance += spacing[i];
+                pushPoints[i] = Sample(distance, out pushUps[i]);
+            }
+            points.Clear();
+            ups.Clear();
+            points.Add(pos);
+            ups.Add(up);
+            var prev = pos;
+            var back = Vector3.ProjectOnPlane(-Head.forward, up).normalized;
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var dir = pushPoints[i] - prev;
+                var straight = Mathf.Clamp01(moved / Mathf.Max(spacing[i], 1e-3f) * PushStraighten);
+                var want = dir.sqrMagnitude < 1e-8f ? back : Vector3.Slerp(dir.normalized, back, straight);
+                back = Vector3.RotateTowards(back, want, PushBend * Mathf.Deg2Rad, 0f);
+                prev += back * spacing[i];
+                points.Add(prev);
+                ups.Add(pushUps[i]);
             }
         }
 
