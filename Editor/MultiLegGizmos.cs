@@ -29,13 +29,14 @@ namespace Vtcong.MultiLeg.Editor
                 {
                     Gizmos.color = color;
                     if (leg.hip) Gizmos.DrawLine(leg.hip.position, leg.upper.position);
-                    Gizmos.DrawLine(leg.upper.position, leg.lower.position);
-                    if (leg.end)
+                    if (!leg.lower) Gizmos.DrawLine(leg.upper.position, leg.tip.position);
+                    else if (leg.end)
                     {
                         Gizmos.DrawLine(leg.lower.position, leg.end.position);
                         Gizmos.DrawLine(leg.end.position, leg.tip.position);
                     }
                     else Gizmos.DrawLine(leg.lower.position, leg.tip.position);
+                    if (leg.lower) Gizmos.DrawLine(leg.upper.position, leg.lower.position);
                     Gizmos.DrawSphere(leg.tip.position, size);
                 }
 

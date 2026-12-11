@@ -14,7 +14,8 @@ namespace Vtcong.MultiLeg.Editor
         enum DetectMode
         {
             ByChain,
-            ByPartName
+            ByPartName,
+            Humanoid
         }
 
         enum MoverMode
@@ -33,7 +34,7 @@ namespace Vtcong.MultiLeg.Editor
 
         const string InputTypeName = "Vtcong.MultiLeg.CreatureKeyboardInput, vtcong.multileg.input";
         const string AgentTypeName = "UnityEngine.AI.NavMeshAgent, UnityEngine.AIModule";
-        static readonly string[] ModeLabels = { "Theo bone gốc mỗi chân (tên tuỳ ý)", "Theo tên từng đốt (Leg_L1_Femur...)" };
+        static readonly string[] ModeLabels = { "Theo bone gốc mỗi chân (tên tuỳ ý)", "Theo tên từng đốt (Leg_L1_Femur...)", "Humanoid Avatar (người, robot 2 chân)" };
         static readonly string[] MoverLabels = { "Tự nhận (có Rigidbody/CharacterController/NavMeshAgent thì dùng)", "SurfaceMotor của package", "Controller có sẵn của game" };
         static readonly string[] LockLabels = { "Đầu nhìn theo camera", "Thân xoay theo camera", "Không khoá" };
         static readonly string[] PoseLabels = { "Tự nhận (có Animator thì Animator)", "Bind Pose", "Animator" };
@@ -105,7 +106,7 @@ namespace Vtcong.MultiLeg.Editor
                 chainPattern = EditorGUILayout.TextField(new GUIContent("Regex bone gốc", "Khớp tên bone đầu tiên của mỗi chân"), chainPattern);
                 firstJointIsHip = EditorGUILayout.Toggle(new GUIContent("Khớp đầu là háng", "Tắt: khớp 1 là đùi, gối gập ở khớp 2 (kiến, nhện)"), firstJointIsHip);
             }
-            else partPattern = EditorGUILayout.TextField(new GUIContent("Regex từng đốt", "3 nhóm: bên, số thứ tự, tên đốt"), partPattern);
+            else if (mode == DetectMode.ByPartName) partPattern = EditorGUILayout.TextField(new GUIContent("Regex từng đốt", "3 nhóm: bên, số thứ tự, tên đốt"), partPattern);
             makeReadable = EditorGUILayout.Toggle(new GUIContent("Bật Read/Write mesh", "Cần để tự tạo mũi chân từ mesh skin; đổi import setting của model"), makeReadable);
 
             EditorGUILayout.Space();
@@ -199,6 +200,11 @@ namespace Vtcong.MultiLeg.Editor
                 LegRigDetector.DetectChains(root, chainPattern, legs, errors, firstJointIsHip);
                 return;
             }
+            if (mode == DetectMode.Humanoid)
+            {
+                LegRigDetector.DetectHumanoid(root.GetComponentInChildren<Animator>(true), legs, errors);
+                return;
+            }
             LegRigDetector.Detect(root, partPattern, legs, errors);
             for (var i = 0; i < legs.Count; i++) legs[i].threeBoneIK = legs[i].end;
         }
@@ -249,9 +255,10 @@ namespace Vtcong.MultiLeg.Editor
             {
                 var leg = legs[i];
                 reach += leg.MeasureReach() / legs.Count;
-                sb.Append("  ").Append(leg.name).Append(leg.UsesThreeBone ? " (IK 3 đốt): " : " (IK 2 đốt): ");
+                sb.Append("  ").Append(leg.name).Append(leg.SingleJoint ? " (1 khớp): " : leg.UsesThreeBone ? " (IK 3 đốt): " : " (IK 2 đốt): ");
                 if (leg.hip) sb.Append(leg.hip.name).Append(" > ");
-                sb.Append(leg.upper.name).Append(" > ").Append(leg.lower.name).Append(" > ");
+                sb.Append(leg.upper.name).Append(" > ");
+                if (leg.lower) sb.Append(leg.lower.name).Append(" > ");
                 if (leg.end) sb.Append(leg.end.name).Append(" > ");
                 sb.AppendLine(leg.tip.name);
             }
@@ -396,6 +403,14 @@ namespace Vtcong.MultiLeg.Editor
                 locomotion.StanceWidth = stanceWidth;
                 locomotion.StanceLength = stanceLength > 0f ? stanceLength : AutoStanceLength(root);
                 locomotion.ClimbWalls = climbWalls;
+                locomotion.Procedural = mode != DetectMode.Humanoid;
+                if (mode == DetectMode.Humanoid)
+                {
+                    locomotion.PoseSource = LegPoseSource.Animator;
+                    locomotion.StanceWidth = 1f;
+                    locomotion.StanceLength = 1f;
+                    notes.Add("Humanoid: Animator lo dáng đi, LegLocomotion chỉ đặt bàn chân khớp mặt đất (Procedural tắt).");
+                }
             }
             else
             {

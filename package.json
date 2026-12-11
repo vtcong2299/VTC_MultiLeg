@@ -1,8 +1,8 @@
 {
   "name": "com.vtcong.multileg",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "displayName": "VTC Multi-Leg Locomotion",
-  "description": "Procedural locomotion cho sinh vat nhieu chan (kien, nhen, bo, mech): IK 2 va 3 dot, chan tu buoc theo luat hang xom, than bam va nghieng theo dia hinh, motor di tren be mat bat ky (tuong, tran).",
+  "description": "Procedural locomotion cho sinh vat nhieu chan (kien, nhen, bo, mech): IK 1, 2 va 3 dot, chan tu buoc theo luat hang xom hoac nhip buoc (tripod, wave), than nhieu dot bam vet (sau, ret), che do chi dat chan cho nhan vat 2 chan co animation, than bam va nghieng theo dia hinh, motor di tren be mat bat ky (tuong, tran).",
   "unity": "2022.3",
   "repository": {
     "type": "git",

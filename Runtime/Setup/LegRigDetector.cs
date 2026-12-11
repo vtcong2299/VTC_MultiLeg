@@ -45,7 +45,7 @@ namespace Vtcong.MultiLeg
                 for (var t = start; t; t = DeepestChild(t)) joints.Add(t);
 
                 var leaf = joints[joints.Count - 1];
-                if (joints.Count >= 2 && TipFromSkin(leaf, skins, out var tipPos))
+                if (joints.Count >= 1 && TipFromSkin(leaf, skins, out var tipPos))
                 {
                     var tip = new GameObject(leaf.name + "_Tip").transform;
                     tip.SetParent(leaf, false);
@@ -54,13 +54,14 @@ namespace Vtcong.MultiLeg
                 }
 
                 var n = joints.Count;
-                if (n < 3)
+                if (n < 2)
                 {
-                    errors.Add($"{start.name}: chain has {n} joints, needs at least 3 (upper, lower, tip). Add a tip bone or enable Read/Write on the mesh so the tip can be found from the skin.");
+                    errors.Add($"{start.name}: chain has {n} joint, needs at least 2 (upper, tip). Add a tip bone or enable Read/Write on the mesh so the tip can be found from the skin.");
                     continue;
                 }
                 var leg = new LegChain { name = start.name, tip = joints[n - 1] };
-                if (n == 3)
+                if (n == 2) leg.upper = joints[0];
+                else if (n == 3)
                 {
                     leg.upper = joints[0];
                     leg.lower = joints[1];
@@ -91,6 +92,35 @@ namespace Vtcong.MultiLeg
 
             if (legs.Count == 0 && errors.Count == 0) errors.Add($"No bone under '{root.name}' matches '{legRootPattern}'.");
             return legs.Count;
+        }
+
+        // người và robot 2 chân dùng Humanoid Avatar: mỗi chân là đùi > cẳng > bàn chân, mũi chân ở khớp cổ chân
+        public static int DetectHumanoid(Animator animator, List<LegChain> legs, List<string> errors)
+        {
+            legs.Clear();
+            errors.Clear();
+            if (!animator || !animator.isHuman)
+            {
+                errors.Add("Animator is missing or its Avatar is not Humanoid.");
+                return 0;
+            }
+            AddHumanLeg(animator, "Leg_L", HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, legs, errors);
+            AddHumanLeg(animator, "Leg_R", HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, legs, errors);
+            return legs.Count;
+        }
+
+        // thêm một chân Humanoid nếu đủ 3 xương
+        static void AddHumanLeg(Animator animator, string label, HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones foot, List<LegChain> legs, List<string> errors)
+        {
+            var u = animator.GetBoneTransform(upper);
+            var l = animator.GetBoneTransform(lower);
+            var f = animator.GetBoneTransform(foot);
+            if (!u || !l || !f)
+            {
+                errors.Add($"{label}: Avatar has no {upper}, {lower} or {foot}.");
+                return;
+            }
+            legs.Add(new LegChain { name = label, upper = u, lower = l, tip = f, hipYawLimit = 0f });
         }
 
         // bone con có nhánh sâu nhất, null nếu là ngọn

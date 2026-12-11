@@ -24,6 +24,8 @@ namespace Vtcong.MultiLeg
         [field: SerializeField, Range(0f, 2f)] public float StepLead { get; private set; } = 1f;
         [field: SerializeField, Range(0f, 0.8f), Tooltip("Đặt chân đón trước tối đa (theo tầm với)")]
         public float MaxLead { get; private set; } = 0.45f;
+        [field: SerializeField, Tooltip("Free: chân lệch xa thì bước (mặc định). Alternate: hai nhóm chân chéo nhau bước luân phiên (6 chân tripod, 4 chân trot, 2 chân trái phải). Wave: từng chân nối nhau từ sau ra trước mỗi bên (8 chân, rết)")]
+        public GaitMode Gait { get; private set; } = GaitMode.Free;
         [field: SerializeField, Range(0.1f, 1f)] public float MaxSteppingRatio { get; private set; } = 0.5f;
         [field: SerializeField, Range(0f, 2f), Tooltip("Dừng bao lâu (giây) thì bắt đầu xếp chân về tư thế đứng")]
         public float IdleSettleDelay { get; private set; } = 0.08f;

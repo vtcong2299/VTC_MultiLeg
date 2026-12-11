@@ -22,6 +22,8 @@ namespace Vtcong.MultiLeg
         public Vector3 poleLocal;
         public Transform targetOverride;
         public int[] neighbors = Array.Empty<int>();
+        [Range(-1f, 1f), Tooltip("Pha trong chu kỳ nhịp bước (0..1), -1 = tự tính theo vị trí chân. Chỉ dùng khi profile chọn Gait khác Free")]
+        public float gaitPhase = -1f;
 
         Transform poleSpace;
         Quaternion hipBind, upperBind, lowerBind, endBind, tipBind;
@@ -35,6 +37,11 @@ namespace Vtcong.MultiLeg
         internal bool hasGround, hanging;
         internal Vector3 hangLocal;
         internal int frontLeg = -1, backLeg = -1;
+        internal Transform restSpace;
+        internal Vector3 restSpaceLocal;
+        internal float phase, groundLift;
+        internal int lastCycle;
+        internal bool gaitWindow;
 
         public LegState State { get; internal set; }
         public Vector3 FootPosition { get; internal set; }
@@ -47,29 +54,31 @@ namespace Vtcong.MultiLeg
         public float Reach { get; private set; }
         public float MinReach { get; private set; }
         public bool IsInitialized { get; private set; }
-        public bool IsValid => upper && lower && tip;
-        public bool UsesThreeBone => threeBoneIK && end;
+        public bool IsValid => upper && tip;
+        public bool SingleJoint => !lower;
+        public bool UsesThreeBone => threeBoneIK && end && lower;
 
         #region Setup
 
         public bool Initialize(Transform frame, float stanceWidth = 1f)
         {
+            if (IsInitialized) RestoreBindPose();
             IsInitialized = false;
             if (!IsValid || !frame) return false;
 
             hipBind = hip ? hip.localRotation : Quaternion.identity;
             upperBind = upper.localRotation;
-            lowerBind = lower.localRotation;
+            lowerBind = lower ? lower.localRotation : Quaternion.identity;
             endBind = end ? end.localRotation : Quaternion.identity;
             tipBind = tip.localRotation;
             blendCache ??= new Quaternion[4];
 
             var up = frame.up;
             var root = upper.position;
-            var knee = lower.position;
+            var knee = lower ? lower.position : root;
             var tipPos = tip.position;
             var dir = tipPos - root;
-            var bend = Vector3.ProjectOnPlane(knee - root, dir);
+            var bend = lower ? Vector3.ProjectOnPlane(knee - root, dir) : Vector3.zero;
             if (bend.sqrMagnitude < 1e-8f) bend = Vector3.ProjectOnPlane(up, dir);
             bend.Normalize();
             var normal = Vector3.Cross(bend, dir).normalized;
@@ -87,7 +96,7 @@ namespace Vtcong.MultiLeg
                 hipDirLocal = parentInv * Vector3.ProjectOnPlane(tipPos - hip.position, up).normalized;
             }
 
-            upperOffset = LegIK.AimOffset(upper.rotation, knee - root, normal);
+            upperOffset = LegIK.AimOffset(upper.rotation, lower ? knee - root : dir, normal);
             if (UsesThreeBone)
             {
                 lowerOffset = LegIK.AimOffset(lower.rotation, end.position - knee, normal);
@@ -96,10 +105,10 @@ namespace Vtcong.MultiLeg
                 bindAnkleSpan = Vector3.Distance(knee, tipPos);
                 ankleSign = Vector3.Dot(Vector3.ProjectOnPlane(end.position - knee, tipPos - knee), bend) >= 0f ? 1f : -1f;
             }
-            else lowerOffset = LegIK.AimOffset(lower.rotation, tipPos - knee, normal);
+            else if (lower) lowerOffset = LegIK.AimOffset(lower.rotation, tipPos - knee, normal);
 
             Reach = MeasureReach();
-            MinReach = UsesThreeBone ? 0f : Mathf.Abs(Vector3.Distance(root, knee) - Vector3.Distance(knee, tipPos));
+            MinReach = UsesThreeBone || !lower ? 0f : Mathf.Abs(Vector3.Distance(root, knee) - Vector3.Distance(knee, tipPos));
             if (!overrideRest) restLocal = frame.InverseTransformPoint(ComfortableRest(root, WidenStance(frame, tipPos, stanceWidth), up));
             FootPosition = tipPos;
             FootNormal = up;
@@ -142,6 +151,7 @@ namespace Vtcong.MultiLeg
         public float MeasureReach()
         {
             if (!IsValid) return 0f;
+            if (!lower) return Vector3.Distance(upper.position, tip.position);
             if (!UsesThreeBone) return Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, tip.position);
             return Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, end.position) +
                    Vector3.Distance(end.position, tip.position);
@@ -149,10 +159,10 @@ namespace Vtcong.MultiLeg
 
         public void RestoreBindPose()
         {
-            if (!IsInitialized) return;
+            if (!IsInitialized || !upper || !tip) return;
             if (hip) hip.localRotation = hipBind;
             upper.localRotation = upperBind;
-            lower.localRotation = lowerBind;
+            if (lower) lower.localRotation = lowerBind;
             if (end) end.localRotation = endBind;
             tip.localRotation = tipBind;
         }
@@ -168,7 +178,8 @@ namespace Vtcong.MultiLeg
             if (blend) CacheLocal();
             if (hip) AimHip(target);
             var pole = (poleSpace ? poleSpace.rotation : Quaternion.identity) * poleLocal;
-            if (UsesThreeBone) SolveThree(target, pole);
+            if (!lower) SolveOne(target, pole);
+            else if (UsesThreeBone) SolveThree(target, pole);
             else SolveTwo(target, pole);
             if (blend) BlendLocal(weight);
         }
@@ -181,6 +192,17 @@ namespace Vtcong.MultiLeg
             if (desired.sqrMagnitude < 1e-8f) return;
             var angle = Mathf.Clamp(Vector3.SignedAngle(parentRot * hipDirLocal, desired, axis), -hipYawLimit, hipYawLimit);
             hip.rotation = Quaternion.AngleAxis(angle, axis) * parentRot * hipBind;
+        }
+
+        // chân 1 khớp: chỉ xoay xương gốc chĩa về điểm đặt chân
+        void SolveOne(Vector3 target, Vector3 pole)
+        {
+            var dir = target - upper.position;
+            if (dir.sqrMagnitude < 1e-8f) return;
+            dir.Normalize();
+            var bend = LegIK.BendDirection(dir, pole, lastBend);
+            lastBend = bend;
+            upper.rotation = LegIK.Aim(dir, Vector3.Cross(bend, dir), upperOffset);
         }
 
         void SolveTwo(Vector3 target, Vector3 pole)
@@ -229,7 +251,7 @@ namespace Vtcong.MultiLeg
         {
             blendCache[0] = hip ? hip.localRotation : Quaternion.identity;
             blendCache[1] = upper.localRotation;
-            blendCache[2] = lower.localRotation;
+            blendCache[2] = lower ? lower.localRotation : Quaternion.identity;
             blendCache[3] = end ? end.localRotation : Quaternion.identity;
         }
 
@@ -237,7 +259,7 @@ namespace Vtcong.MultiLeg
         {
             if (hip) hip.localRotation = Quaternion.Slerp(blendCache[0], hip.localRotation, weight);
             upper.localRotation = Quaternion.Slerp(blendCache[1], upper.localRotation, weight);
-            lower.localRotation = Quaternion.Slerp(blendCache[2], lower.localRotation, weight);
+            if (lower) lower.localRotation = Quaternion.Slerp(blendCache[2], lower.localRotation, weight);
             if (end) end.localRotation = Quaternion.Slerp(blendCache[3], end.localRotation, weight);
         }
 

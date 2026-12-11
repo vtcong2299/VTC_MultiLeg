@@ -9,6 +9,13 @@ namespace Vtcong.MultiLeg
         Airborne
     }
 
+    public enum GaitMode
+    {
+        Free,
+        Alternate,
+        Wave
+    }
+
     public enum LegPoseSource
     {
         BindPose,

@@ -4,6 +4,19 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.8.0] - 2026-12-11
+
+### Added
+- Chân 1 khớp (sâu, rết): `LegChain` chỉ cần `upper` và `tip`, IK xoay xương gốc chĩa về điểm đặt chân. `LegRigDetector.DetectChains` nhận chuỗi 2 khớp.
+- `SegmentTrail`: các đốt thân đi theo vệt của đầu, giữ khoảng cách và độ cao gốc của từng đốt, kèm sóng co duỗi khi bò (`Vertical` cho sâu, `Lateral` cho rắn, rết).
+- `LegLocomotion.RestOnSegment`: điểm đứng của chân đi theo đốt thân chứa chân thay vì theo gốc.
+- `LocomotionProfile.Gait`: `Free` (mặc định, như cũ), `Alternate` (hai nhóm chân chéo nhau luân phiên), `Wave` (từng chân nối nhau từ sau ra trước). `LegChain.gaitPhase` đặt tay pha của một chân.
+- Chế độ chỉ đặt chân khi `Procedural` tắt: Animator lo dáng đi, bàn chân được nâng hạ theo mặt đất dưới nó, thân hạ xuống cho chân ở chỗ thấp nhất. Trước đây tắt `Procedural` làm bàn chân đứng yên một chỗ.
+- `LegRigDetector.DetectHumanoid` và cách dò `Humanoid Avatar` trong Creature Setup cho người và robot 2 chân.
+
+### Changed
+- Tắt `LegLocomotion` trả xương chân và thân về bind pose; bật lại thì tự khởi tạo lại. `Initialize` gọi nhiều lần trả chân về bind pose trước khi đo.
+
 ## [0.7.1] - 2026-12-10
 
 ### Fixed

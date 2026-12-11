@@ -88,9 +88,10 @@ Camera mặc định là `Camera.main`; game dùng camera khác thì gán `camer
 | `LegLocomotion` | Đặt bước chân, nâng hạ và nghiêng thân, giải IK. Chạy trong `LateUpdate` sau Animator. |
 | `SurfaceMotor` | Di chuyển gốc sinh vật bám mặt bên dưới, quay theo hướng đi, tuỳ chọn leo tường. |
 | `BodySegments` | Thân nhiều khúc: chuỗi cổ-đầu nhìn theo hướng (camera), chuỗi đuôi nhiều đốt kéo theo có độ trễ, thân nghiêng vào trong khi ôm cua hoặc xoay người. |
+| `SegmentTrail` | Sâu, rết, rắn: các đốt thân đi theo vệt của đầu, kèm sóng co duỗi khi bò. |
 | `BodyRigDetector` | Dò chuỗi đầu `Neck(_số)?|Head` và chuỗi đuôi `(Abdomen|Tail)_số` theo tên bone. |
 | `LocomotionProfile` | ScriptableObject chứa thông số bước và thân. Bỏ trống thì dùng giá trị mặc định. |
-| `LegRigDetector` | `Detect`: dò chân theo tên từng bone, mặc định `Leg_(L|R)(số)_(Coxa|Femur|Tibia|Tarsus|Tip)`. `DetectChains`: chỉ cần tên bone gốc mỗi chân, đi xuống bone con tới ngọn; thiếu bone mũi chân thì tự tạo từ đỉnh mesh skin. |
+| `LegRigDetector` | `Detect`: dò chân theo tên từng bone, mặc định `Leg_(L|R)(số)_(Coxa|Femur|Tibia|Tarsus|Tip)`. `DetectChains`: chỉ cần tên bone gốc mỗi chân, đi xuống bone con tới ngọn (từ 2 khớp); thiếu bone mũi chân thì tự tạo từ đỉnh mesh skin. `DetectHumanoid`: 2 chân từ Humanoid Avatar. |
 | `CreatureKeyboardInput` | Điều khiển mẫu: WASD theo camera, C bật leo tường, V đổi kiểu khoá camera. Chỉ có khi project cài Input System. |
 | `CreatureCameraLock` | Ba kiểu khoá camera: đầu nhìn theo, thân xoay theo, không khoá. |
 | `PlaceholderCreatureBuilder` | Dựng kiến và nhện bằng primitive để thử khi chưa có model. |
@@ -163,8 +164,8 @@ segments.SetLookDirection(camera.transform.forward);
 - Nghiêng: góc = tốc độ x tốc độ quay x `leanPerAcceleration` + tốc độ quay x `spinLean`, giới hạn
   `maxBank`. Góc này được đưa vào `LegLocomotion.BodyLean`, áp lên thân trước khi giải IK nên chân
   vẫn bám đất.
-- Chân phải gắn vào khúc thân chính (khúc `LegLocomotion` điều khiển). Chân gắn trên đốt đuôi
-  chưa được hỗ trợ.
+- Với `BodySegments`, chân phải gắn vào khúc thân chính (khúc `LegLocomotion` điều khiển). Thân có
+  chân trên nhiều đốt (sâu, rết) dùng `SegmentTrail`, xem mục Sâu, rết.
 
 ## Đặt chân
 
@@ -199,6 +200,64 @@ Trên `LegLocomotion`:
 | `ForceAirborne` | Controller của game gán `!isGrounded` để báo bay chính xác hơn, ví dụ ngay lúc vừa bật nhảy. |
 | `Ground Model` | Bật (mặc định): mũi chân trong bind pose lơ lửng trên đáy collider của gốc thì hạ thân xuống cho chân chạm đất khi `Initialize`. Không phụ thuộc độ cao lúc sinh ra. |
 | `StanceLength` | Dãn điểm đứng theo chiều trước sau, giữ độ dang ngang. Các chân cùng bên còn được giữ cách nhau ít nhất 0.2 tầm với khi bước. |
+
+## Nhịp bước
+
+`LocomotionProfile.Gait` chọn cách các chân thay nhau bước:
+
+| Gait | Dùng cho | Cách bước |
+|---|---|---|
+| `Free` (mặc định) | Mọi loài | Chân lệch khỏi đích quá `StepThreshold` thì bước, hai chân kề nhau không bước cùng lúc. |
+| `Alternate` | Kiến, bọ 6 chân (tripod), 4 chân (trot), 2 chân | Hai nhóm chân chéo nhau bước luân phiên. |
+| `Wave` | Nhện 8 chân, rết | Mỗi bên, từng chân nối nhau bước từ sau ra trước; hai bên lệch nửa chu kỳ. |
+
+- Chu kỳ ngắn lại khi chạy nhanh, để mỗi chân tới lượt trước khi lệch quá xa.
+- Đứng yên thì vẫn xếp chân theo cách `Free`. Chân duỗi quá tầm, bị gập hoặc lệch quá 0.6 tầm với vẫn
+  bước ngay, không chờ lượt.
+- `LegChain.gaitPhase` (0 đến 1) đặt tay pha của một chân; -1 là tự tính theo vị trí chân.
+- Pha được tính trong `Initialize`; đổi `Gait` lúc đang chơi thì gọi lại `Initialize`.
+
+## Sâu, rết
+
+- Chân 1 khớp: `LegChain` chỉ cần `upper` và `tip`, bỏ trống `lower`. IK chỉ xoay xương `upper` chĩa về
+  điểm đặt chân. `LegRigDetector.DetectChains` nhận chuỗi 2 khớp.
+- `SegmentTrail`: các đốt thân đi theo vệt mà điểm dẫn đầu (`head`, mặc định gốc) đã qua, giữ khoảng
+  cách và độ cao gốc của từng đốt, kèm sóng co duỗi khi đang bò:
+  - `waveMode = Vertical`: gù lên chạy từ đuôi ra đầu (sâu đo, sâu bướm).
+  - `waveMode = Lateral`: uốn sang hai bên (rắn, rết).
+  - `waveAmplitude = 0` tắt sóng.
+- Chân gắn trên các đốt: bật `LegLocomotion.RestOnSegment` để điểm đứng của chân đi theo đốt chứa chân
+  thay vì theo gốc.
+- `SegmentTrail` chạy trước `LegLocomotion`, nên đừng để `LegLocomotion.Body` là một đốt trong vệt (ví dụ
+  đặt `Body` là đầu), nếu không hai component cùng điều khiển một transform.
+
+```csharp
+var trail = root.gameObject.AddComponent<SegmentTrail>();
+trail.Configure(root, segments);
+var locomotion = root.gameObject.AddComponent<LegLocomotion>();
+locomotion.Configure(root, legs, head);
+locomotion.RestOnSegment = true;
+```
+
+## Người và robot 2 chân
+
+Bộ bước tự động hợp với nhiều chân, không hợp với nhân vật 2 chân cần giữ thăng bằng. Với nhân vật có
+animation, dùng chế độ chỉ đặt chân:
+
+- `Procedural` tắt: Animator lo dáng đi. Mỗi frame, bàn chân của animation được nâng hạ theo độ cao mặt
+  đất dưới nó so với đáy collider của gốc (bậc thang, dốc), thân hạ xuống bằng chân ở chỗ thấp nhất.
+- `PoseSource = Animator` để đọc dáng từ animation.
+- `LegRigDetector.DetectHumanoid(animator, legs, errors)` lấy đùi, cẳng, bàn chân từ Humanoid Avatar.
+  Creature Setup có cách dò `Humanoid Avatar`, tự tắt `Procedural` và chọn `Animator`.
+
+## Đổi dạng lúc đang chơi
+
+- Tắt `LegLocomotion` (hoặc tắt GameObject) trả xương chân và thân về bind pose. Bật lại thì tự
+  `Initialize` lại từ bind pose.
+- Gọi lại `Configure` rồi `Initialize` để đổi bộ chân; gọi `Initialize` nhiều lần không làm sai số đo.
+- Mỗi dạng nên là một prefab model có sẵn `LegLocomotion` và `BodySegments` hoặc `SegmentTrail` của nó;
+  controller của game chỉ bật dạng này, tắt dạng kia.
+- Mỗi loài nên có một `LocomotionProfile` riêng (bước, nhịp bước, thân).
 
 ## Leo tường
 
