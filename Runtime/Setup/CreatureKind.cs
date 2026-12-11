@@ -32,6 +32,7 @@ namespace Vtcong.MultiLeg
         public float waveAmplitude;
         public bool restOnSegment;
         public bool climb;
+        public bool forwardOnly;
         public float speedPerReach;
     }
 
@@ -114,25 +115,27 @@ namespace Vtcong.MultiLeg
                     break;
                 case CreatureKind.Centipede:
                     p.label = "Nhiều chân, thân nhiều đốt (rết, cuốn chiếu)";
-                    p.motion = "Các đốt thân đi theo vệt của đầu và uốn sang hai bên; chân bước nhịp wave lan dọc thân, điểm đứng của chân đi theo đốt.";
+                    p.motion = "Các đốt thân đi theo vệt của đầu và uốn sang hai bên; chân bước nhịp wave lan dọc thân, điểm đứng của chân đi theo đốt. Chỉ bò về phía đầu, rẽ theo vòng cung chứ không xoay tại chỗ.";
                     p.gait = GaitMode.Wave;
                     p.stanceWidth = 1.2f;
                     p.stanceLength = 1f;
                     p.segmentTrail = true;
                     p.wave = TrailWave.Lateral;
                     p.waveAmplitude = 0.3f;
+                    p.forwardOnly = true;
                     p.restOnSegment = true;
                     p.speedPerReach = 3f;
                     break;
                 case CreatureKind.Larva:
                     p.label = "Sâu, ấu trùng (không chân hoặc chân 1 khớp)";
-                    p.motion = "Các đốt bò theo vệt của đầu, co giãn theo sóng chạy từ đuôi lên đầu (đốt dồn lại thì phình ra); chân mấu ngắn chỉ chĩa xuống đất.";
+                    p.motion = "Các đốt bò theo vệt của đầu, co giãn theo sóng chạy từ đuôi lên đầu (đốt dồn lại thì phình ra); chân mấu ngắn chỉ chĩa xuống đất. Chỉ bò về phía đầu, rẽ theo vòng cung chứ không xoay tại chỗ.";
                     p.stanceWidth = 1f;
                     p.stanceLength = 1f;
                     p.segmentTrail = true;
                     p.wave = TrailWave.Squash;
                     p.waveAmplitude = 0.18f;
                     p.restOnSegment = true;
+                    p.forwardOnly = true;
                     p.climb = false;
                     p.speedPerReach = 6f;
                     break;

@@ -4,6 +4,19 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.10.0] - 2026-12-11
+
+### Fixed
+- Sâu và rết không xoay người theo camera: ở chế độ thân xoay theo camera, đầu quay tại chỗ 180 độ còn các
+  đốt vẫn nằm trên vệt cũ nên đầu bị vặn ngược về phía thân.
+
+### Added
+- `SurfaceMotor.ForwardOnly`: chỉ bò về phía đầu, rẽ theo vòng cung `TurnRadius` (góc quay mỗi giây giới hạn
+  theo tốc độ chia bán kính). Khoá hướng mà không có input thì tự bò vòng (`alignCreep`) tới khi đầu đúng
+  hướng, rồi bò thẳng thêm `StraightenDistance` cho thân duỗi theo. Ấn lùi thì quay đầu theo vòng chữ U.
+- `CreaturePreset.forwardOnly`, bật cho Centipede và Larva. Demo và Creature Setup gán `TurnRadius` = 2 lần
+  khoảng cách đốt, `StraightenDistance` = chiều dài thân.
+
 ## [0.9.1] - 2026-12-11
 
 ### Fixed

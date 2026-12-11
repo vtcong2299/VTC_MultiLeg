@@ -444,6 +444,10 @@ namespace Vtcong.MultiLeg.Editor
             motor.ClimbWalls = climbWalls;
             motor.MoveSpeed = resolved != CreatureKind.Auto ? CreatureClassifier.SuggestedSpeed(resolved, legs, SegmentLength()) : AverageReach() * 1.2f;
             motor.WallProbeDistance = BodyHalfLength(root) + 0.05f;
+            var preset = CreatureClassifier.Preset(resolved);
+            motor.ForwardOnly = preset.forwardOnly;
+            if (preset.forwardOnly) motor.TurnRadius = Mathf.Max(0.1f, SegmentLength() * 2f);
+            if (preset.forwardOnly) motor.StraightenDistance = SegmentLength() * segments.Count;
             PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
         }
 

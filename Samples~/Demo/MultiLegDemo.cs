@@ -131,6 +131,9 @@ namespace Vtcong.MultiLeg.Samples
             var segmentLength = segments.Count > 1 ? Vector3.Distance(segments[0].position, segments[1].position) : 0f;
             c.motor = root.gameObject.AddComponent<SurfaceMotor>();
             c.motor.MoveSpeed = CreatureClassifier.SuggestedSpeed(kind, legs, segmentLength);
+            c.motor.ForwardOnly = preset.forwardOnly;
+            if (preset.forwardOnly) c.motor.TurnRadius = Mathf.Max(0.1f, segmentLength * 2f);
+            if (preset.forwardOnly) c.motor.StraightenDistance = segmentLength * segments.Count;
 
             var head = new List<Transform>();
             var tail = new List<Transform>();

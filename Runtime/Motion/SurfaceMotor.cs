@@ -10,6 +10,14 @@ namespace Vtcong.MultiLeg
         [SerializeField] float acceleration = 6f;
         [SerializeField] float turnSpeed = 220f;
 
+        [Header("Steer")]
+        [SerializeField, Tooltip("Chỉ bò về phía đầu và rẽ theo bán kính, không xoay tại chỗ (sâu, rết, rắn). Tắt: đi ngang, đi lùi, xoay tại chỗ được")]
+        bool forwardOnly;
+        [SerializeField, Tooltip("Bán kính vòng rẽ nhỏ nhất khi bò về phía đầu")] float turnRadius = 0.3f;
+        [SerializeField, Range(0f, 1f), Tooltip("Tốc độ (so với Move Speed) tự bò vòng để quay theo hướng khoá (camera) khi không có input")]
+        float alignCreep = 0.4f;
+        [SerializeField, Tooltip("Quay xong đầu thì bò thẳng thêm quãng này để thân duỗi theo (thường bằng chiều dài thân)")] float straightenDistance;
+
         [Header("Surface")]
         [SerializeField] LayerMask surfaceMask = ~(1 << 2);
         [SerializeField] float probeHeight = 0.4f;
@@ -27,10 +35,14 @@ namespace Vtcong.MultiLeg
         Vector3 moveInput, facingInput, velocity, fallVelocity, surfacePoint;
         Vector3 surfaceNormal = Vector3.up;
         bool hasFacing;
+        float straighten;
 
         public bool ClimbWalls { get => climbWalls; set => climbWalls = value; }
         public float MoveSpeed { get => moveSpeed; set => moveSpeed = Mathf.Max(0f, value); }
         public float WallProbeDistance { get => wallProbeDistance; set => wallProbeDistance = Mathf.Max(0.05f, value); }
+        public bool ForwardOnly { get => forwardOnly; set => forwardOnly = value; }
+        public float TurnRadius { get => turnRadius; set => turnRadius = Mathf.Max(0.01f, value); }
+        public float StraightenDistance { get => straightenDistance; set => straightenDistance = Mathf.Max(0f, value); }
         public bool IsGrounded { get; private set; }
         public Vector3 Velocity => velocity;
         public Vector3 SurfaceNormal => surfaceNormal;
@@ -92,15 +104,18 @@ namespace Vtcong.MultiLeg
             var input = Vector3.ProjectOnPlane(toSurface * moveInput, up);
             var amount = Mathf.Min(1f, moveInput.magnitude);
             input = input.sqrMagnitude > 1e-6f ? input.normalized * amount : Vector3.zero;
-            velocity = Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity, up), input * moveSpeed, acceleration * moveSpeed * dt);
-
             var facing = hasFacing ? Vector3.ProjectOnPlane(toSurface * facingInput, up) : Vector3.zero;
-            var heading = facing.sqrMagnitude > 1e-4f ? facing : input.sqrMagnitude > 0.01f ? input : Vector3.zero;
-            if (heading != Vector3.zero)
+            if (forwardOnly) Steer(ref rot, up, input, amount, facing, dt);
+            else
             {
-                var forward = rot * Vector3.forward;
-                var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, up), up);
-                rot = Quaternion.RotateTowards(look, Quaternion.LookRotation(heading, up), turnSpeed * dt);
+                velocity = Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity, up), input * moveSpeed, acceleration * moveSpeed * dt);
+                var heading = facing.sqrMagnitude > 1e-4f ? facing : input.sqrMagnitude > 0.01f ? input : Vector3.zero;
+                if (heading != Vector3.zero)
+                {
+                    var forward = rot * Vector3.forward;
+                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, up), up);
+                    rot = Quaternion.RotateTowards(look, Quaternion.LookRotation(heading, up), turnSpeed * dt);
+                }
             }
 
             for (var i = 0; i < 2 && velocity.sqrMagnitude > 1e-8f; i++)
@@ -128,6 +143,42 @@ namespace Vtcong.MultiLeg
                 rot = Quaternion.FromToRotation(up, Vector3.Slerp(up, Vector3.up, k)) * rot;
             }
             t.SetPositionAndRotation(pos, rot);
+        }
+
+        // bò về phía đầu: hướng muốn đi là input, không có input thì là hướng khoá (camera); góc quay mỗi frame giới hạn theo tốc độ / bán kính nên phải bò vòng mới quay được
+        void Steer(ref Quaternion rot, Vector3 up, Vector3 input, float amount, Vector3 facing, float dt)
+        {
+            var forward = Vector3.ProjectOnPlane(rot * Vector3.forward, up).normalized;
+            var desired = Vector3.zero;
+            var target = 0f;
+            if (input.sqrMagnitude > 1e-6f)
+            {
+                desired = input.normalized;
+                target = amount * moveSpeed;
+                straighten = 0f;
+            }
+            else if (facing.sqrMagnitude > 1e-4f)
+            {
+                var turning = Vector3.Angle(forward, facing) > 8f;
+                if (turning) straighten = straightenDistance;
+                if (turning || straighten > 0f)
+                {
+                    desired = facing.normalized;
+                    target = alignCreep * moveSpeed;
+                }
+            }
+            else straighten = 0f;
+
+            var speed = Mathf.MoveTowards(Mathf.Max(0f, Vector3.Dot(velocity, forward)), target, acceleration * moveSpeed * dt);
+            if (desired != Vector3.zero)
+            {
+                var maxTurn = Mathf.Min(turnSpeed, Mathf.Rad2Deg * Mathf.Max(speed, moveSpeed * 0.1f) / turnRadius);
+                var look = Quaternion.LookRotation(forward, up);
+                rot = Quaternion.RotateTowards(look, Quaternion.LookRotation(desired, up), maxTurn * dt);
+                forward = rot * Vector3.forward;
+            }
+            velocity = forward * speed;
+            if (input.sqrMagnitude <= 1e-6f) straighten = Mathf.Max(0f, straighten - speed * dt);
         }
 
         // khi không leo, tường dốc phía trước chặn vận tốc, chỉ giữ phần trượt dọc tường; trả về true khi bị chặn
