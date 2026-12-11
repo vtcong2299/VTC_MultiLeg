@@ -4,6 +4,13 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.10.1] - 2026-12-11
+
+### Fixed
+- Sâu và rết ở chế độ khoá camera mặc định (`HeadLook`) chỉ ngoảnh đầu theo camera, thân đứng yên. Giờ sinh vật
+  `ForwardOnly` ở `HeadLook` cũng bò vòng cho thân xoay dần theo camera (`CreatureCameraLock.LocksBody` và
+  `MultiLegDemo`).
+
 ## [0.10.0] - 2026-12-11
 
 ### Fixed

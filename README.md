@@ -73,6 +73,9 @@ chỉ cần gọi `motor.SetMoveInput(hướng)` mỗi frame; `CreatureKeyboardI
 | `BodyFollow` | Luôn quay theo hướng camera, kể cả đứng yên; đi ngang, đi lùi theo input | Nhìn theo camera |
 | `Free` | Quay theo hướng đi | Nhìn theo hướng đi, đứng yên thì nhìn thẳng |
 
+Sinh vật bật `ForwardOnly` (sâu, rết) không ngoảnh riêng đầu được, nên ở `HeadLook` thân cũng bò vòng theo hướng
+camera như `BodyFollow` (`LocksBody` trả true), đầu nhìn trước rồi thân duỗi theo.
+
 Với `SurfaceMotor`, component tự gọi `SetFacing` / `ClearFacing`. Với controller riêng của game, đọc
 hai giá trị khi xoay thân và báo hướng đi mỗi frame:
 

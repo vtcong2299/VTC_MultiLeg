@@ -205,7 +205,8 @@ namespace Vtcong.MultiLeg.Samples
             if (input.sqrMagnitude > 0.01f) autopilot = false;
             var move = autopilot ? FollowRoute(motor) : input;
             motor.SetMoveInput(move);
-            if (cameraLock == CameraLock.BodyFollow) motor.SetFacing(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+            var locksBody = cameraLock == CameraLock.BodyFollow || cameraLock == CameraLock.HeadLook && motor.ForwardOnly;
+            if (locksBody) motor.SetFacing(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
             else motor.ClearFacing();
 
             var look = LookTarget(motor, move);

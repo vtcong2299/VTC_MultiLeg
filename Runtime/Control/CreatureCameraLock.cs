@@ -23,7 +23,8 @@ namespace Vtcong.MultiLeg
 
         public CameraLockMode Mode { get => mode; set => mode = value; }
         public Camera View { get => view; set => view = value; }
-        public bool LocksBody => mode == CameraLockMode.BodyFollow;
+        // sinh vật chỉ bò về phía đầu (sâu, rết) không ngoảnh riêng đầu được nên HeadLook cũng kéo thân theo
+        public bool LocksBody => mode == CameraLockMode.BodyFollow || mode == CameraLockMode.HeadLook && motor && motor.ForwardOnly;
         public Vector3 FacingDirection { get; private set; } = Vector3.forward;
 
         // gán thân, motor và khung trên cùng object
