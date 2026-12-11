@@ -415,6 +415,12 @@ namespace Vtcong.MultiLeg.Editor
             var locomotion = legs.Count > 0 ? SetupLocomotion(root, trail) : root.GetComponent<LegLocomotion>();
             var body = addBody ? SetupBody(root, locomotion, trail) : root.GetComponent<BodySegments>();
             var motor = root.GetComponent<SurfaceMotor>();
+            if (motor && trail && motor.Trail != trail)
+            {
+                Record(motor, "Gán trail cho motor");
+                motor.Trail = trail;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
+            }
             var cameraLock = addCameraLock ? SetupCameraLock(root, body, existing ? null : motor, existing) : root.GetComponent<CreatureCameraLock>();
             if (!existing && addKeyboard) AddKeyboard(root, motor, cameraLock, recordUndo && !stage);
             if (recordUndo && !stage) EnsureBehaviourManager();

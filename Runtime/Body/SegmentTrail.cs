@@ -151,6 +151,16 @@ namespace Vtcong.MultiLeg
 
         #region Trail
 
+        // góc lệch giữa hướng đầu và đường từ đuôi tới đầu, 0 = thân thẳng sau đầu
+        public float Bend(Vector3 up)
+        {
+            if (segments.Length == 0) return 0f;
+            var tail = segments[segments.Length - 1];
+            if (!tail) return 0f;
+            var h = Head;
+            return Vector3.Angle(Vector3.ProjectOnPlane(h.position - tail.position, up), Vector3.ProjectOnPlane(h.forward, up));
+        }
+
         // điểm đầu vệt luôn bám đầu; đầu đi xa hơn một nấc thì giữ lại thành điểm mới, cắt phần vệt thừa sau đuôi
         void Record(Vector3 pos, Vector3 up)
         {

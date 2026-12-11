@@ -18,9 +18,11 @@ namespace Vtcong.MultiLeg
         float alignCreep = 0.4f;
         [SerializeField, Range(0.05f, 1f), Tooltip("Bán kính rẽ khi tự quay theo hướng khoá (camera) không có input, so với Turn Radius. Nhỏ = quay gần tại chỗ, 1 = vòng rộng như khi bò")]
         float alignRadius = 0.35f;
-        [SerializeField, Tooltip("Quay xong đầu thì bò thẳng thêm quãng này để thân duỗi theo (thường bằng chiều dài thân)")] float straightenDistance;
+        [SerializeField, Tooltip("Quãng bò thẳng tối đa sau khi quay xong để thân duỗi theo (thường bằng chiều dài thân), cộng dồn theo góc đã quay: quay 120 độ trở lên mới dùng hết")] float straightenDistance;
         [SerializeField, Range(0f, 1f), Tooltip("Tốc độ bò lùi (so với Move Speed) khi đang khoá hướng camera mà input ngược hướng khoá, đầu vẫn hướng về camera. 0 = tắt, quay đầu bò vòng như cũ")]
         float reverseSpeed = 0.6f;
+        [SerializeField, Tooltip("Thân nhiều đốt, dùng để đo độ gập khi duỗi thân sau lúc quay. Trống = tìm trong con; không có thì chỉ quay, không duỗi")]
+        SegmentTrail trail;
 
         [Header("Surface")]
         [SerializeField] LayerMask surfaceMask = ~(1 << 2);
@@ -36,10 +38,20 @@ namespace Vtcong.MultiLeg
         [SerializeField, Range(0f, 89f)] float maxWalkAngle = 45f;
         [SerializeField] float wallProbeDistance = 0.35f;
 
+        const float AlignAngle = 8f;
+        const float AlignDoneAngle = 1f;
+        const float AlignHoldTime = 0.25f;
+        const float AlignRampAngle = 30f;
+        const float AlignMinRamp = 0.15f;
+        const float StraightenAngle = 120f;
+        const float StraightenRamp = 0.15f;
+        const float BendDoneAngle = 4f;
+        const float BendRampAngle = 30f;
+
         Vector3 moveInput, facingInput, velocity, fallVelocity, surfacePoint;
         Vector3 surfaceNormal = Vector3.up;
-        bool hasFacing;
-        float straighten;
+        bool hasFacing, aligning;
+        float straighten, alignHold;
 
         public bool ClimbWalls { get => climbWalls; set => climbWalls = value; }
         public float MoveSpeed { get => moveSpeed; set => moveSpeed = Mathf.Max(0f, value); }
@@ -49,7 +61,9 @@ namespace Vtcong.MultiLeg
         public float StraightenDistance { get => straightenDistance; set => straightenDistance = Mathf.Max(0f, value); }
         public float ReverseSpeed { get => reverseSpeed; set => reverseSpeed = Mathf.Clamp01(value); }
         public float AlignRadius { get => alignRadius; set => alignRadius = Mathf.Clamp(value, 0.05f, 1f); }
+        public SegmentTrail Trail { get => trail; set => trail = value; }
         public bool IsReversing { get; private set; }
+        public bool IsAligning => aligning;
         public bool IsGrounded { get; private set; }
         public Vector3 Velocity => velocity;
         public Vector3 SurfaceNormal => surfaceNormal;
@@ -92,6 +106,18 @@ namespace Vtcong.MultiLeg
         #endregion
 
         #region Update
+
+        // tìm thân nhiều đốt trong con khi chưa gán
+        void OnValidate()
+        {
+            if (!trail) trail = GetComponentInChildren<SegmentTrail>(true);
+        }
+
+        // thân được thêm bằng code sau motor thì tìm lại lúc bắt đầu
+        protected override void OnBehaviourStart()
+        {
+            if (!trail) trail = GetComponentInChildren<SegmentTrail>(true);
+        }
 
         // di chuyển, xoay và bám mặt mỗi frame
         public void OnBehaviourUpdate(float dt)
@@ -152,10 +178,11 @@ namespace Vtcong.MultiLeg
             t.SetPositionAndRotation(pos, rot);
         }
 
-        // bò về phía đầu theo input; input ngược hướng khoá (camera) thì bò lùi, đầu vẫn quay về phía khoá; không có input thì là hướng khoá (camera); góc quay mỗi frame giới hạn theo tốc độ / bán kính nên phải bò vòng mới quay được
+        // bò về phía đầu theo input; input ngược hướng khoá (camera) thì bò lùi, đầu vẫn quay về phía khoá; không có input thì tự quay theo hướng khoá rồi duỗi thân; góc quay mỗi frame giới hạn theo tốc độ / bán kính nên phải bò vòng mới quay được
         void Steer(ref Quaternion rot, Vector3 up, Vector3 input, float amount, Vector3 facing, float dt)
         {
             var forward = Vector3.ProjectOnPlane(rot * Vector3.forward, up).normalized;
+            var current = Vector3.Dot(velocity, forward);
             var desired = Vector3.zero;
             var target = 0f;
             var radius = turnRadius;
@@ -165,31 +192,54 @@ namespace Vtcong.MultiLeg
                 IsReversing = reverseSpeed > 0f && facing.sqrMagnitude > 1e-4f && Vector3.Dot(input.normalized, facing.normalized) < -0.1f;
                 desired = IsReversing ? -input.normalized : input.normalized;
                 target = (IsReversing ? -reverseSpeed : 1f) * amount * moveSpeed;
-                straighten = 0f;
+                ResetAlign();
             }
-            else if (facing.sqrMagnitude > 1e-4f)
+            else if (facing.sqrMagnitude > 1e-4f && Align(forward, up, facing, current, dt, out target))
             {
-                var turning = Vector3.Angle(forward, facing) > 8f;
-                if (turning) straighten = straightenDistance;
-                if (turning || straighten > 0f)
-                {
-                    desired = facing.normalized;
-                    target = alignCreep * moveSpeed;
-                    radius = turnRadius * alignRadius;
-                }
+                desired = facing.normalized;
+                radius = turnRadius * alignRadius;
             }
-            else straighten = 0f;
+            else if (facing.sqrMagnitude <= 1e-4f) ResetAlign();
 
-            var speed = Mathf.MoveTowards(Vector3.Dot(velocity, forward), target, acceleration * moveSpeed * dt);
+            var speed = Mathf.MoveTowards(current, target, acceleration * moveSpeed * dt);
             if (desired != Vector3.zero)
             {
                 var maxTurn = Mathf.Min(turnSpeed, Mathf.Rad2Deg * Mathf.Max(Mathf.Abs(speed), moveSpeed * 0.1f) / radius);
                 var look = Quaternion.LookRotation(forward, up);
                 rot = Quaternion.RotateTowards(look, Quaternion.LookRotation(desired, up), maxTurn * dt);
+                if (aligning) straighten = Mathf.Min(straightenDistance, straighten + straightenDistance * Quaternion.Angle(look, rot) / StraightenAngle);
                 forward = rot * Vector3.forward;
             }
             velocity = forward * speed;
-            if (input.sqrMagnitude <= 1e-6f) straighten = Mathf.Max(0f, straighten - Mathf.Abs(speed) * dt);
+        }
+
+        // tự quay theo hướng khoá: lệch quá AlignAngle thì quay, chỉ coi là xong khi đúng hướng liên tục AlignHoldTime (camera xoay đều không bị ngắt); quay xong thì bò thẳng tiêu quãng duỗi đã cộng tới khi thân hết gập; trả về false khi đứng yên
+        bool Align(Vector3 forward, Vector3 up, Vector3 facing, float current, float dt, out float target)
+        {
+            var angle = Vector3.Angle(forward, facing);
+            if (angle > AlignAngle) aligning = true;
+            alignHold = aligning && angle < AlignDoneAngle ? alignHold + dt : 0f;
+            if (alignHold >= AlignHoldTime) aligning = false;
+            var bend = trail ? trail.Bend(up) : 0f;
+            var straightening = !aligning && straighten > 0f && bend > BendDoneAngle;
+            target = 0f;
+            if (!aligning && !straightening)
+            {
+                straighten = 0f;
+                return false;
+            }
+            var ramp = aligning ? angle / AlignRampAngle : Mathf.Min(bend / BendRampAngle, straighten / Mathf.Max(straightenDistance * StraightenRamp, 1e-3f));
+            target = alignCreep * moveSpeed * Mathf.Clamp(ramp, AlignMinRamp, 1f);
+            if (straightening) straighten = Mathf.Max(0f, straighten - Mathf.Abs(current) * dt);
+            return true;
+        }
+
+        // bỏ trạng thái tự quay và quãng duỗi đang chờ
+        void ResetAlign()
+        {
+            aligning = false;
+            alignHold = 0f;
+            straighten = 0f;
         }
 
         // khi không leo, tường dốc phía trước chặn vận tốc, chỉ giữ phần trượt dọc tường; trả về true khi bị chặn

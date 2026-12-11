@@ -146,6 +146,7 @@ namespace Vtcong.MultiLeg.Samples
                 c.trail.WaveAmplitude = preset.waveAmplitude;
                 c.trail.Initialize();
                 tail.Clear();
+                c.motor.Trail = c.trail;
             }
             if (legs.Count > 0)
             {

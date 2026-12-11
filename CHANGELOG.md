@@ -4,6 +4,22 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.11.1] - 2026-12-11
+
+### Fixed
+- Sâu, rết (`ForwardOnly`) khoá camera, không input: kéo xoay camera liên tục thì thân chạy rồi dừng, giật liên
+  tục. Trước đây sâu quay nhanh hơn camera, đuổi kịp trong vài frame là dừng (lệch dưới 8 độ), camera xoay tiếp thì
+  lại bò. Giờ chỉ coi là quay xong khi đầu đúng hướng liên tục 0.25 giây, tốc độ lúc quay tỉ lệ góc lệch nên bò đều
+  theo camera.
+- Xoay camera một chút (10-20 độ) mà sâu bò thẳng thêm nguyên một thân: quãng duỗi giờ cộng dồn theo góc đã quay
+  (120 độ mới dùng hết `StraightenDistance`) và dừng sớm khi thân đã thẳng. Đo trong demo: camera nhảy 20 độ bò
+  0.19 m (trước 0.93 m).
+- Xoay chậm thì quãng duỗi bị tiêu trong lúc còn đang quay nên thân dừng lại còn gập: duỗi chỉ chạy sau khi quay xong.
+
+### Added
+- `SegmentTrail.Bend(up)`: góc lệch giữa hướng đầu và đường từ đuôi tới đầu (0 = thân thẳng).
+- `SurfaceMotor.Trail` (tự tìm `SegmentTrail` trong con, Creature Setup và demo tự gán) và `SurfaceMotor.IsAligning`.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added
