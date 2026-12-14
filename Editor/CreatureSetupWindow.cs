@@ -77,7 +77,7 @@ namespace Vtcong.MultiLeg.Editor
         #region Menu
 
         // mở cửa sổ với object đang chọn
-        [MenuItem("VTC/Multi-Leg/Creature Setup", priority = 80)]
+        [MenuItem("VTC/Multi-Leg/Creature Setup", priority = 23)]
         static void Open() => Show(Selection.activeGameObject);
 
         // mở cửa sổ từ menu chuột phải của LegLocomotion

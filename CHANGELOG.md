@@ -4,6 +4,11 @@ Tất cả thay đổi đáng chú ý của VTC Multi-Leg Locomotion được gh
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [0.11.2] - 2026-12-14
+
+### Changed
+- Menu VTC > Multi-Leg nằm cùng nhóm tool dựng scene (cần VTC_Orther 1.10.1 trở lên để thấy đủ nhóm).
+
 ## [0.11.1] - 2026-12-11
 
 ### Fixed
